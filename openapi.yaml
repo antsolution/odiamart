@@ -1,0 +1,154 @@
+openapi: 3.1.0
+info:
+  title: OdiaMart Central Marketplace API
+  description: Central REST API for OdiaMart Multi-Supermarket Grocery Marketplace with Quick Delivery.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Development Server
+paths:
+  /health:
+    get:
+      summary: API Health Check
+      responses:
+        '200':
+          description: Service is healthy
+  /auth/login:
+    post:
+      summary: User Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                device_name:
+                  type: string
+      responses:
+        '200':
+          description: Login successful with Sanctum token
+  /auth/register:
+    post:
+      summary: Customer Registration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password, password_confirmation]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string }
+                password_confirmation: { type: string }
+                preferred_language: { type: string, enum: [en, or] }
+      responses:
+        '201':
+          description: Registration successful
+  /auth/me:
+    get:
+      summary: Current Authenticated User Profile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Authenticated user details
+  /auth/logout:
+    post:
+      summary: Revoke Token
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Successfully logged out
+  /public/stores:
+    get:
+      summary: List Verified Active Supermarkets
+      parameters:
+        - name: lat
+          in: query
+          schema: { type: number }
+        - name: lng
+          in: query
+          schema: { type: number }
+        - name: pincode
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of supermarkets with available branches
+  /public/stores/{slug}:
+    get:
+      summary: Get Single Supermarket
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Supermarket details
+  /admin/supermarkets:
+    get:
+      summary: List All Supermarkets for Admin
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending_verification, verified, rejected, suspended] }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated supermarket list
+  /admin/supermarkets/{id}/verify:
+    post:
+      summary: Verify or Reject Supermarket
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [verified, rejected, suspended] }
+                commission_rate: { type: number }
+                rejection_reason: { type: string }
+      responses:
+        '200':
+          description: Verification status updated
+  /store/profile:
+    get:
+      summary: Get Supermarket Owner Profile & Branch Context
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Store-Id
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: Supermarket profile with branches
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer

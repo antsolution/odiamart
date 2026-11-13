@@ -1,0 +1,152 @@
+import type {
+  ApiResponse,
+  AuthResponseData,
+  Supermarket,
+  User,
+  VerificationStatus
+} from '@odiamart/types';
+
+export class OdiaMartApiClient {
+  private baseUrl: string;
+  private token: string | null = null;
+  private storeId: string | null = null;
+
+  constructor(baseUrl: string = 'http://localhost:8000/api/v1') {
+    this.baseUrl = baseUrl;
+    if (typeof window !== 'undefined') {
+      this.token = localStorage.getItem('odiamart_token');
+      this.storeId = localStorage.getItem('odiamart_store_id');
+    }
+  }
+
+  setToken(token: string | null) {
+    this.token = token;
+    if (typeof window !== 'undefined') {
+      if (token) {
+        localStorage.setItem('odiamart_token', token);
+      } else {
+        localStorage.removeItem('odiamart_token');
+      }
+    }
+  }
+
+  getToken(): string | null {
+    return this.token;
+  }
+
+  setStoreId(storeId: string | null) {
+    this.storeId = storeId;
+    if (typeof window !== 'undefined') {
+      if (storeId) {
+        localStorage.setItem('odiamart_store_id', storeId);
+      } else {
+        localStorage.removeItem('odiamart_store_id');
+      }
+    }
+  }
+
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const url = `${this.baseUrl}${endpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    if (this.storeId) {
+      headers['X-Store-Id'] = this.storeId;
+    }
+
+    const response = await fetch(url, {
+      ...options,
+      headers,
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      const errorMsg = data.message || `Request failed with status ${response.status}`;
+      const error: any = new Error(errorMsg);
+      error.status = response.status;
+      error.data = data;
+      throw error;
+    }
+
+    return data;
+  }
+
+  auth = {
+    login: (credentials: { email: string; password: string; device_name?: string }) =>
+      this.request<ApiResponse<AuthResponseData>>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(credentials),
+      }),
+
+    register: (userData: any) =>
+      this.request<ApiResponse<AuthResponseData>>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(userData),
+      }),
+
+    me: () => this.request<ApiResponse<{ user: User; store_context?: any }>>('/auth/me'),
+
+    logout: () =>
+      this.request<ApiResponse<{ success: boolean }>>('/auth/logout', {
+        method: 'POST',
+      }),
+  };
+
+  public = {
+    getStores: (params?: { lat?: number; lng?: number; pincode?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.lat) query.append('lat', params.lat.toString());
+      if (params?.lng) query.append('lng', params.lng.toString());
+      if (params?.pincode) query.append('pincode', params.pincode);
+      return this.request<ApiResponse<Supermarket[]>>(`/public/stores?${query.toString()}`);
+    },
+
+    getStore: (slug: string) =>
+      this.request<ApiResponse<Supermarket>>(`/public/stores/${slug}`),
+  };
+
+  admin = {
+    getSupermarkets: (params?: { status?: VerificationStatus; search?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.status) query.append('status', params.status);
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<ApiResponse<any>>(`/admin/supermarkets?${query.toString()}`);
+    },
+
+    getSupermarket: (id: string) =>
+      this.request<ApiResponse<Supermarket>>(`/admin/supermarkets/${id}`),
+
+    verifySupermarket: (
+      id: string,
+      data: { status: 'verified' | 'rejected' | 'suspended'; commission_rate?: number; rejection_reason?: string }
+    ) =>
+      this.request<ApiResponse<Supermarket>>(`/admin/supermarkets/${id}/verify`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getAuditLogs: (page: number = 1) =>
+      this.request<ApiResponse<any>>(`/admin/audit-logs?page=${page}`),
+  };
+
+  store = {
+    getProfile: () => this.request<ApiResponse<any>>('/store/profile'),
+
+    updateBranch: (branchId: string, data: { is_accepting_orders?: boolean; contact_phone?: string }) =>
+      this.request<ApiResponse<any>>(`/store/branches/${branchId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+  };
+}
+
+export const apiClient = new OdiaMartApiClient();
