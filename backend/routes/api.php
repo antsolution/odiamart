@@ -11,15 +11,48 @@ use Illuminate\Support\Facades\Route;
 // API Version 1
 Route::prefix('v1')->group(function () {
 
-    // Health check
+    // Health check verifying API, Database, and Cache
     Route::get('/health', function () {
+        $dbStatus = 'disconnected';
+        $dbDriver = config('database.default');
+        try {
+            \Illuminate\Support\Facades\DB::connection()->getPdo();
+            $dbStatus = 'connected';
+        } catch (\Throwable $e) {
+            $dbStatus = 'error: ' . $e->getMessage();
+        }
+
+        $cacheStatus = 'disconnected';
+        $cacheDriver = config('cache.default');
+        try {
+            \Illuminate\Support\Facades\Cache::put('health_ping', 'pong', 10);
+            if (\Illuminate\Support\Facades\Cache::get('health_ping') === 'pong') {
+                $cacheStatus = 'connected';
+            }
+        } catch (\Throwable $e) {
+            $cacheStatus = 'error: ' . $e->getMessage();
+        }
+
+        $allHealthy = ($dbStatus === 'connected' && $cacheStatus === 'connected');
+
         return response()->json([
-            'status' => 'healthy',
+            'status' => $allHealthy ? 'healthy' : 'degraded',
             'platform' => 'OdiaMart API',
             'version' => '1.0.0',
             'region' => 'Odisha, IN',
+            'environment' => config('app.env'),
+            'services' => [
+                'database' => [
+                    'status' => $dbStatus,
+                    'driver' => $dbDriver,
+                ],
+                'cache' => [
+                    'status' => $cacheStatus,
+                    'driver' => $cacheDriver,
+                ],
+            ],
             'timestamp' => now()->toISOString(),
-        ]);
+        ], $allHealthy ? 200 : 503);
     });
 
     // Public Authentication

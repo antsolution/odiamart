@@ -1,7 +1,10 @@
 import React from 'react';
 
+// ==========================================
+// BUTTON (shadcn-compatible styling)
+// ==========================================
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'saffron' | 'outline' | 'danger';
+  variant?: 'primary' | 'secondary' | 'saffron' | 'outline' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
 }
@@ -16,14 +19,15 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center font-medium rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
 
   const variants = {
-    primary: 'bg-[#14533D] text-white hover:bg-[#0f3e2e] focus:ring-[#14533D]',
-    secondary: 'bg-[#55B86A] text-white hover:bg-[#469e57] focus:ring-[#55B86A]',
-    saffron: 'bg-[#F4A340] text-[#252B29] font-semibold hover:bg-[#e29330] focus:ring-[#F4A340]',
+    primary: 'bg-[#14533D] text-white hover:bg-[#0f3e2e] focus:ring-[#14533D] shadow-sm',
+    secondary: 'bg-[#55B86A] text-white hover:bg-[#469e57] focus:ring-[#55B86A] shadow-sm',
+    saffron: 'bg-[#F4A340] text-[#252B29] font-bold hover:bg-[#e29330] focus:ring-[#F4A340] shadow-sm',
     outline: 'border border-gray-300 text-[#252B29] bg-white hover:bg-gray-50 focus:ring-[#14533D]',
-    danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-600',
+    ghost: 'text-[#252B29] hover:bg-gray-100 focus:ring-gray-300',
+    danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-600 shadow-sm',
   };
 
   const sizes = {
@@ -53,6 +57,9 @@ export const Button: React.FC<ButtonProps> = ({
   );
 };
 
+// ==========================================
+// CARD (shadcn-compatible structure)
+// ==========================================
 export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
@@ -64,17 +71,40 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
   );
 };
 
+export const CardHeader: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <div className={`flex flex-col space-y-1.5 pb-4 border-b border-gray-100 ${className}`}>{children}</div>;
+
+export const CardTitle: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <h3 className={`text-lg font-bold text-[#252B29] leading-tight ${className}`}>{children}</h3>;
+
+export const CardDescription: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <p className={`text-xs text-gray-500 mt-1 ${className}`}>{children}</p>;
+
+export const CardContent: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <div className={`pt-4 ${className}`}>{children}</div>;
+
+// ==========================================
+// BADGE
+// ==========================================
 export const Badge: React.FC<{
   status?: 'verified' | 'pending_verification' | 'rejected' | 'suspended' | 'quick_delivery';
   children?: React.ReactNode;
   className?: string;
 }> = ({ status, children, className = '' }) => {
   const styles: Record<string, string> = {
-    verified: 'bg-green-100 text-[#14533D] border-green-200',
-    pending_verification: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    rejected: 'bg-red-100 text-red-800 border-red-200',
-    suspended: 'bg-gray-100 text-gray-800 border-gray-200',
-    quick_delivery: 'bg-[#F4A340]/20 text-[#252B29] font-medium border-[#F4A340]/40',
+    verified: 'bg-green-100 text-[#14533D] border-green-200 font-semibold',
+    pending_verification: 'bg-yellow-100 text-yellow-800 border-yellow-200 font-semibold',
+    rejected: 'bg-red-100 text-red-800 border-red-200 font-semibold',
+    suspended: 'bg-gray-100 text-gray-800 border-gray-200 font-semibold',
+    quick_delivery: 'bg-[#F4A340]/20 text-[#252B29] font-bold border-[#F4A340]/40',
   };
 
   const defaultText: Record<string, string> = {
@@ -89,13 +119,70 @@ export const Badge: React.FC<{
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${styleClass} ${className}`}
+      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs border ${styleClass} ${className}`}
     >
       {children || (status ? defaultText[status] : '')}
     </span>
   );
 };
 
+// ==========================================
+// INPUT & LABEL
+// ==========================================
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
+}
+
+export const Input: React.FC<InputProps> = ({ label, error, className = '', id, ...props }) => {
+  const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+
+  return (
+    <div className="w-full space-y-1">
+      {label && (
+        <label htmlFor={inputId} className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
+          {label}
+        </label>
+      )}
+      <input
+        id={inputId}
+        className={`w-full px-3.5 py-2 text-sm bg-white border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#14533D] focus:border-transparent transition ${
+          error ? 'border-red-500 focus:ring-red-500' : ''
+        } ${className}`}
+        {...props}
+      />
+      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+    </div>
+  );
+};
+
+// ==========================================
+// ALERT
+// ==========================================
+export const Alert: React.FC<{
+  type?: 'info' | 'warning' | 'success' | 'danger';
+  title?: string;
+  children: React.ReactNode;
+  className?: string;
+}> = ({ type = 'info', title, children, className = '' }) => {
+  const types = {
+    info: 'bg-blue-50 border-blue-200 text-blue-900',
+    warning: 'bg-yellow-50 border-yellow-200 text-yellow-900',
+    success: 'bg-green-50 border-green-200 text-green-900',
+    danger: 'bg-red-50 border-red-200 text-red-900',
+  };
+
+  return (
+    <div className={`p-4 rounded-xl border text-sm ${types[type]} ${className}`}>
+      {title && <h5 className="font-bold mb-1">{title}</h5>}
+      <div>{children}</div>
+    </div>
+  );
+};
+
+// ==========================================
+// NAVBAR (Unified App Shell Navigation)
+// ==========================================
 export const Navbar: React.FC<{
   appName: string;
   user?: { name: string; role: string } | null;
@@ -104,7 +191,7 @@ export const Navbar: React.FC<{
   onLogout?: () => void;
 }> = ({ appName, user, locale = 'en', onLanguageToggle, onLogout }) => {
   return (
-    <header className="bg-[#14533D] text-white shadow-md">
+    <header className="bg-[#14533D] text-white shadow-md sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-[#55B86A] flex items-center justify-center font-black text-xl text-white shadow-inner">
@@ -122,7 +209,7 @@ export const Navbar: React.FC<{
           {onLanguageToggle && (
             <button
               onClick={onLanguageToggle}
-              className="px-2.5 py-1 rounded border border-white/20 hover:bg-white/10 text-xs transition"
+              className="px-2.5 py-1 rounded border border-white/20 hover:bg-white/10 text-xs transition font-semibold"
             >
               🌐 {locale === 'en' ? 'ଓଡ଼ିଆ' : 'English'}
             </button>
@@ -137,7 +224,7 @@ export const Navbar: React.FC<{
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className="text-xs bg-red-600/80 hover:bg-red-600 px-2 py-1 rounded transition"
+                  className="text-xs bg-red-600/80 hover:bg-red-600 px-2.5 py-1 rounded transition font-medium"
                 >
                   Logout
                 </button>

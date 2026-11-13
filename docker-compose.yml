@@ -1,36 +1,4 @@
 services:
-  api:
-    image: php:8.3-fpm-alpine
-    container_name: odiamart-api
-    restart: unless-stopped
-    working_dir: /var/www/backend
-    volumes:
-      - ./backend:/var/www/backend
-    environment:
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_DATABASE: odiamart
-      DB_USERNAME: odiamart
-      DB_PASSWORD: odiamart_secret
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    networks:
-      - odiamart-network
-
-  nginx:
-    image: nginx:alpine
-    container_name: odiamart-nginx
-    restart: unless-stopped
-    ports:
-      - "8000:80"
-    volumes:
-      - ./backend:/var/www/backend
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
-    depends_on:
-      - api
-    networks:
-      - odiamart-network
-
   mysql:
     image: mysql:8.0
     container_name: odiamart-mysql
@@ -44,17 +12,85 @@ services:
       MYSQL_PASSWORD: odiamart_secret
     volumes:
       - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
       - odiamart-network
 
   redis:
-    image: redis:alpine
+    image: redis:7-alpine
     container_name: odiamart-redis
     restart: unless-stopped
     ports:
       - "6379:6379"
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - odiamart-network
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/php/Dockerfile
+    container_name: odiamart-api
+    restart: unless-stopped
+    working_dir: /var/www/backend
+    volumes:
+      - ./backend:/var/www/backend
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: odiamart
+      DB_USERNAME: odiamart
+      DB_PASSWORD: odiamart_secret
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_STORE: redis
+      QUEUE_CONNECTION: redis
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ps aux | grep php-fpm | grep -v grep > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - odiamart-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: odiamart-nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./backend:/var/www/backend
+      - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - odiamart-network
 

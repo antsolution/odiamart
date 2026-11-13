@@ -5,6 +5,6 @@
   "types": "./src/index.ts",
   "private": true,
   "dependencies": {
-    "@odiamart/types": "*"
+    "@odiamart/types": "workspace:*"
   }
 }

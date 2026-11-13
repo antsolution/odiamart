@@ -11,12 +11,23 @@ export class OdiaMartApiClient {
   private token: string | null = null;
   private storeId: string | null = null;
 
-  constructor(baseUrl: string = 'http://localhost:8000/api/v1') {
-    this.baseUrl = baseUrl;
+  constructor(baseUrl?: string) {
+    if (baseUrl) {
+      this.baseUrl = baseUrl;
+    } else if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL) {
+      this.baseUrl = (import.meta as any).env.VITE_API_BASE_URL;
+    } else {
+      this.baseUrl = 'http://localhost:8000/api/v1';
+    }
+
     if (typeof window !== 'undefined') {
       this.token = localStorage.getItem('odiamart_token');
       this.storeId = localStorage.getItem('odiamart_store_id');
     }
+  }
+
+  getHealth() {
+    return this.request<any>('/health');
   }
 
   setToken(token: string | null) {
