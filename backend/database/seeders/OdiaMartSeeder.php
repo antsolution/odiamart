@@ -312,6 +312,9 @@ class OdiaMartSeeder extends Seeder
         // 6. Seed Supermarket Management Tables (Stores, Branches, Hours, Zones, Documents, Staff)
         $this->call(StoreManagementSeeder::class);
 
+        // 7. Seed Product Catalogue (Categories, Brands, Global Products, Variants, Store Pricing)
+        $this->call(ProductCatalogueSeeder::class);
+
         AuditLog::record('system.seeded_rbac', null, null, ['status' => 'complete', 'roles_count' => 12]);
     }
 }

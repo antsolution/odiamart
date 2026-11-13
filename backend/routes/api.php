@@ -1,11 +1,16 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\BrandController as AdminBrandController;
+use App\Http\Controllers\Api\V1\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\Store\DashboardController as StoreDashboardController;
 use App\Http\Controllers\Api\V1\Store\StoreBranchController;
+use App\Http\Controllers\Api\V1\Store\StoreCatalogueController;
 use App\Http\Controllers\Api\V1\Store\StoreDocumentController;
 use App\Http\Controllers\Api\V1\Store\StoreProfileController;
 use App\Http\Controllers\Api\V1\Store\StoreRegistrationController;
@@ -83,10 +88,15 @@ Route::prefix('v1')->group(function () {
         });
     });
 
-    // Public Customer Store Discovery (Only verified active supermarkets)
+    // Public Customer Store & Catalogue Discovery
     Route::prefix('public')->group(function () {
         Route::get('/stores', [PublicStoreController::class, 'index']);
         Route::get('/stores/{slug}', [PublicStoreController::class, 'show']);
+
+        // Catalogue
+        Route::get('/categories', [PublicCatalogueController::class, 'categories']);
+        Route::get('/stores/{storeSlug}/products', [PublicCatalogueController::class, 'storeProducts']);
+        Route::get('/stores/{storeSlug}/products/{productSlug}', [PublicCatalogueController::class, 'storeProductDetail']);
     });
 
     // Store Onboarding (Public or authenticated)
@@ -137,13 +147,27 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:store.branches.manage');
             Route::delete('/staff/{id}', [StoreStaffController::class, 'destroy'])
                 ->middleware('permission:store.branches.manage');
+
+            // Store Catalogue & Pricing Management (Phase 4)
+            Route::get('/catalogue', [StoreCatalogueController::class, 'browseCatalogue'])
+                ->middleware('permission:catalog.view');
+            Route::get('/products', [StoreCatalogueController::class, 'index'])
+                ->middleware('permission:catalog.view');
+            Route::post('/products', [StoreCatalogueController::class, 'store'])
+                ->middleware('permission:catalog.update,catalog.price_override');
+            Route::put('/products/{id}', [StoreCatalogueController::class, 'update'])
+                ->middleware('permission:catalog.update,catalog.price_override');
+            Route::patch('/products/{id}/status', [StoreCatalogueController::class, 'updateStatus'])
+                ->middleware('permission:catalog.update');
+            Route::delete('/products/{id}', [StoreCatalogueController::class, 'destroy'])
+                ->middleware('permission:catalog.update');
         });
 
     // Protected Marketplace Administration (SuperAdmin & AdminStaff)
     Route::prefix('admin')
         ->middleware(['auth:sanctum', 'role:super_admin,operations_admin,finance_admin,support_agent'])
         ->group(function () {
-            // Supermarket Management (Phase 3 Complete)
+            // Supermarket Management (Phase 3)
             Route::get('/stores', [StoreAdminController::class, 'index'])
                 ->middleware('permission:supermarkets.manage,supermarkets.verify');
             Route::get('/stores/{id}', [StoreAdminController::class, 'show'])
@@ -163,7 +187,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/stores/{id}/documents/{docId}/verify', [StoreAdminController::class, 'verifyDocument'])
                 ->middleware('permission:supermarkets.verify');
 
-            // Legacy Supermarket API routes (preserves all existing tests)
+            // Legacy Supermarket API routes
             Route::get('/supermarkets', [AdminSupermarketController::class, 'index'])
                 ->middleware('permission:supermarkets.manage,supermarkets.verify');
             Route::post('/supermarkets', [AdminSupermarketController::class, 'store'])
@@ -172,6 +196,47 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:supermarkets.manage,supermarkets.verify');
             Route::post('/supermarkets/{id}/verify', [AdminSupermarketController::class, 'verify'])
                 ->middleware('permission:supermarkets.verify');
+
+            // Master Catalogue Management (Phase 4)
+            // Categories
+            Route::get('/categories', [AdminCategoryController::class, 'index'])
+                ->middleware('permission:catalog.view,catalog.create');
+            Route::post('/categories', [AdminCategoryController::class, 'store'])
+                ->middleware('permission:catalog.create');
+            Route::get('/categories/{id}', [AdminCategoryController::class, 'show'])
+                ->middleware('permission:catalog.view');
+            Route::put('/categories/{id}', [AdminCategoryController::class, 'update'])
+                ->middleware('permission:catalog.update');
+            Route::delete('/categories/{id}', [AdminCategoryController::class, 'destroy'])
+                ->middleware('permission:catalog.update');
+
+            // Brands
+            Route::get('/brands', [AdminBrandController::class, 'index'])
+                ->middleware('permission:catalog.view,catalog.create');
+            Route::post('/brands', [AdminBrandController::class, 'store'])
+                ->middleware('permission:catalog.create');
+            Route::get('/brands/{id}', [AdminBrandController::class, 'show'])
+                ->middleware('permission:catalog.view');
+            Route::put('/brands/{id}', [AdminBrandController::class, 'update'])
+                ->middleware('permission:catalog.update');
+            Route::delete('/brands/{id}', [AdminBrandController::class, 'destroy'])
+                ->middleware('permission:catalog.update');
+
+            // Products
+            Route::get('/products', [AdminProductController::class, 'index'])
+                ->middleware('permission:catalog.view,catalog.create');
+            Route::post('/products', [AdminProductController::class, 'store'])
+                ->middleware('permission:catalog.create');
+            Route::get('/products/{id}', [AdminProductController::class, 'show'])
+                ->middleware('permission:catalog.view');
+            Route::put('/products/{id}', [AdminProductController::class, 'update'])
+                ->middleware('permission:catalog.update');
+            Route::delete('/products/{id}', [AdminProductController::class, 'destroy'])
+                ->middleware('permission:catalog.update');
+            Route::post('/products/{id}/variants', [AdminProductController::class, 'storeVariant'])
+                ->middleware('permission:catalog.create,catalog.update');
+            Route::post('/products/{id}/images', [AdminProductController::class, 'storeImage'])
+                ->middleware('permission:catalog.create,catalog.update');
 
             // Finance Admin Commission route
             Route::patch('/commissions/{supermarketId}', function (Request $request, string $supermarketId) {

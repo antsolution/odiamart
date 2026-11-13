@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal, VerificationBanner } from '@odiamart/ui';
+import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal, VerificationBanner, ProductCard } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
-import type { Store, StoreBranch, StoreDocument, StoreStaff, User, StoreRegistrationPayload } from '@odiamart/types';
+import type { Product, ProductVariant, Store, StoreBranch, StoreDocument, StoreProduct, StoreStaff, User, StoreRegistrationPayload } from '@odiamart/types';
 
 export default function StoreApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -14,7 +14,38 @@ export default function StoreApp() {
   const [branches, setBranches] = useState<StoreBranch[]>([]);
   const [documents, setDocuments] = useState<StoreDocument[]>([]);
   const [staff, setStaff] = useState<StoreStaff[]>([]);
-  const [activeTab, setActiveTab] = useState<'profile' | 'branches' | 'documents' | 'staff'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'branches' | 'inventory' | 'catalogue' | 'documents' | 'staff'>('profile');
+
+  // Phase 4: Store Inventory & Master Catalogue State
+  const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
+  const [masterProducts, setMasterProducts] = useState<Product[]>([]);
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+  const [catalogueSearch, setCatalogueSearch] = useState('');
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+
+  // Phase 4 Modals
+  const [showAddProductModal, setShowAddProductModal] = useState<Product | null>(null);
+  const [showEditPriceModal, setShowEditPriceModal] = useState<StoreProduct | null>(null);
+
+  // Phase 4 Forms
+  const [addForm, setAddForm] = useState({
+    product_id: 0,
+    product_variant_id: 0,
+    selling_price: 0,
+    mrp: 0,
+    stock_status: 'in_stock',
+    is_available: true,
+    store_sku: '',
+  });
+
+  const [editForm, setEditForm] = useState({
+    selling_price: 0,
+    mrp: 0,
+    stock_status: 'in_stock',
+    is_available: true,
+    store_sku: '',
+  });
 
   // Modals
   const [showRegisterModal, setShowRegisterModal] = useState(false);
@@ -140,6 +171,115 @@ export default function StoreApp() {
     setBranches([]);
     setDocuments([]);
     setStaff([]);
+    setStoreProducts([]);
+    setMasterProducts([]);
+  };
+
+  const loadStoreProducts = async () => {
+    setInventoryLoading(true);
+    try {
+      const res = await apiClient.store.getProducts({
+        search: inventorySearch || undefined,
+        stock_status: inventoryFilter !== 'all' ? inventoryFilter : undefined,
+      });
+      if (res.success) {
+        setStoreProducts(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setInventoryLoading(false);
+    }
+  };
+
+  const loadMasterCatalogue = async () => {
+    setInventoryLoading(true);
+    try {
+      const res = await apiClient.store.browseCatalogue({
+        search: catalogueSearch || undefined,
+      });
+      if (res.success) {
+        setMasterProducts(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setInventoryLoading(false);
+    }
+  };
+
+  const handleAddProductToStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (Number(addForm.selling_price) > Number(addForm.mrp)) {
+      alert('Validation Error: Store selling price cannot exceed the Maximum Retail Price (MRP).');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.addStoreProduct(addForm);
+      if (res.success) {
+        setShowAddProductModal(null);
+        loadStoreProducts();
+        alert('Product added to your supermarket inventory with customized price.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to add product');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleUpdateStorePrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showEditPriceModal) return;
+    if (Number(editForm.selling_price) > Number(editForm.mrp)) {
+      alert('Validation Error: Store selling price cannot exceed the Maximum Retail Price (MRP).');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.updateStoreProduct(showEditPriceModal.id, editForm);
+      if (res.success) {
+        setShowEditPriceModal(null);
+        loadStoreProducts();
+        alert('Price and stock settings updated.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to update store product');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleToggleProductStatus = async (item: StoreProduct, newStatus: string) => {
+    try {
+      const isAvailable = newStatus !== 'out_of_stock';
+      const res = await apiClient.store.updateStoreProductStatus(item.id, {
+        stock_status: newStatus,
+        is_available: isAvailable,
+      });
+      if (res.success) {
+        setStoreProducts((prev) =>
+          prev.map((p) =>
+            p.id === item.id ? { ...p, stock_status: newStatus as any, is_available: isAvailable } : p
+          )
+        );
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to update status');
+    }
+  };
+
+  const handleRemoveProduct = async (id: number | string) => {
+    if (!confirm('Are you sure you want to remove this product from your supermarket listing?')) return;
+    try {
+      const res = await apiClient.store.removeStoreProduct(id);
+      if (res.success) {
+        setStoreProducts((prev) => prev.filter((p) => p.id !== id));
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove product');
+    }
   };
 
   const handleRegisterSupermarket = async (e: React.FormEvent) => {
@@ -497,6 +637,34 @@ export default function StoreApp() {
           </button>
 
           <button
+            onClick={() => {
+              setActiveTab('inventory');
+              loadStoreProducts();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === 'inventory'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            My Store Products & Prices ({storeProducts.length})
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('catalogue');
+              loadMasterCatalogue();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === 'catalogue'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Browse Master Catalogue
+          </button>
+
+          <button
             onClick={() => setActiveTab('documents')}
             className={`pb-3 text-sm font-semibold border-b-2 transition ${
               activeTab === 'documents'
@@ -678,7 +846,327 @@ export default function StoreApp() {
           </div>
         )}
 
-        {/* TAB 3: Compliance Documents */}
+        {/* TAB: Store Inventory & Custom Pricing (Phase 4) */}
+        {activeTab === 'inventory' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#252B29]">My Supermarket Inventory & Pricing</h2>
+                <p className="text-xs text-gray-500">
+                  Manage store-specific selling prices, MRP, stock status, and product visibility for your supermarket.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setActiveTab('catalogue');
+                  loadMasterCatalogue();
+                }}
+              >
+                + Add Products from Master Catalogue
+              </Button>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <Card>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex-1">
+                  <input
+                    type="text"
+                    placeholder="Search listed products by name, Odia name, or SKU..."
+                    value={inventorySearch}
+                    onChange={(e) => setInventorySearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadStoreProducts()}
+                    className="w-full text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                  />
+                </div>
+                <div className="flex gap-1">
+                  {(['all', 'in_stock', 'low_stock', 'out_of_stock'] as const).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => {
+                        setInventoryFilter(st);
+                        setTimeout(loadStoreProducts, 50);
+                      }}
+                      className={`text-xs px-2.5 py-1.5 rounded-lg font-medium transition ${
+                        inventoryFilter === st
+                          ? 'bg-[#14533D] text-white shadow-sm font-bold'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      {st === 'all'
+                        ? 'All'
+                        : st === 'in_stock'
+                        ? 'In Stock'
+                        : st === 'low_stock'
+                        ? 'Low Stock'
+                        : 'Out of Stock'}
+                    </button>
+                  ))}
+                  <Button size="sm" variant="outline" onClick={loadStoreProducts} isLoading={inventoryLoading}>
+                    Filter
+                  </Button>
+                </div>
+              </div>
+            </Card>
+
+            {/* Store Products Table */}
+            <Card>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                  <thead>
+                    <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                      <th className="py-3 px-4">Product Details</th>
+                      <th className="py-3 px-4">Variant / Unit</th>
+                      <th className="py-3 px-4">Store Selling Price</th>
+                      <th className="py-3 px-4">MRP & Discount</th>
+                      <th className="py-3 px-4">Stock Status</th>
+                      <th className="py-3 px-4">Visibility</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 text-xs">
+                    {storeProducts.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-10 text-gray-400">
+                          No products listed in your supermarket yet.{' '}
+                          <button
+                            onClick={() => {
+                              setActiveTab('catalogue');
+                              loadMasterCatalogue();
+                            }}
+                            className="text-[#14533D] font-bold underline ml-1"
+                          >
+                            Browse Master Catalogue
+                          </button>{' '}
+                          to add items.
+                        </td>
+                      </tr>
+                    ) : (
+                      storeProducts.map((item) => {
+                        const numSelling = parseFloat(String(item.selling_price));
+                        const numMrp = parseFloat(String(item.mrp));
+                        const discount = parseFloat(String(item.discount_percentage));
+                        return (
+                          <tr key={item.id} className="hover:bg-gray-50/80 transition">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                {item.product?.images?.[0] ? (
+                                  <img
+                                    src={item.product.images[0].image_url}
+                                    alt={item.product.name}
+                                    className="w-10 h-10 object-contain rounded border bg-white p-0.5"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded border bg-gray-100 flex items-center justify-center text-xs">
+                                    🛒
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="font-bold text-gray-900">{item.product?.name}</div>
+                                  {item.product?.name_or && (
+                                    <div className="text-gray-500 text-[11px]">{item.product.name_or}</div>
+                                  )}
+                                  <div className="text-gray-400 font-mono text-[10px]">
+                                    SKU: {item.store_sku || item.product?.sku || 'N/A'}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-gray-700">
+                              {item.variant?.name || `${item.product?.unit_value || 1} ${item.product?.unit || 'unit'}`}
+                            </td>
+                            <td className="py-3 px-4 font-mono font-bold text-base text-[#14533D]">
+                              ₹{numSelling.toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="text-gray-400 line-through text-xs font-mono">
+                                ₹{numMrp.toFixed(2)}
+                              </div>
+                              {discount > 0 && (
+                                <span className="text-[10px] bg-green-100 text-green-800 font-bold px-1.5 py-0.5 rounded">
+                                  {discount}% OFF
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              <select
+                                value={item.stock_status}
+                                onChange={(e) => handleToggleProductStatus(item, e.target.value)}
+                                className={`text-[11px] font-bold px-2 py-1 rounded border ${
+                                  item.stock_status === 'in_stock'
+                                    ? 'bg-green-50 text-green-800 border-green-200'
+                                    : item.stock_status === 'low_stock'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-red-50 text-red-800 border-red-200'
+                                }`}
+                              >
+                                <option value="in_stock">In Stock</option>
+                                <option value="low_stock">Low Stock</option>
+                                <option value="out_of_stock">Out of Stock</option>
+                              </select>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                  item.is_visible && item.is_available
+                                    ? 'bg-green-100 text-green-800'
+                                    : 'bg-gray-200 text-gray-700'
+                                }`}
+                              >
+                                {item.is_visible && item.is_available ? 'Live on App' : 'Hidden'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setShowEditPriceModal(item);
+                                    setEditForm({
+                                      selling_price: numSelling,
+                                      mrp: numMrp,
+                                      stock_status: item.stock_status,
+                                      is_available: item.is_available,
+                                      store_sku: item.store_sku || '',
+                                    });
+                                  }}
+                                >
+                                  Edit Price
+                                </Button>
+                                <button
+                                  onClick={() => handleRemoveProduct(item.id)}
+                                  className="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 hover:underline"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* TAB: Browse Master Catalogue (Phase 4) */}
+        {activeTab === 'catalogue' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#252B29]">Browse OdiaMart Master Catalogue</h2>
+                <p className="text-xs text-gray-500">
+                  Select products from the centralized catalogue and specify your supermarket's independent selling price.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setActiveTab('inventory');
+                  loadStoreProducts();
+                }}
+              >
+                ← Back to My Supermarket Inventory
+              </Button>
+            </div>
+
+            {/* Catalogue Search */}
+            <Card>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Search master catalogue by English or Odia name (e.g. Atta, ଘିଅ, Milk)..."
+                  value={catalogueSearch}
+                  onChange={(e) => setCatalogueSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && loadMasterCatalogue()}
+                  className="flex-1 text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                />
+                <Button size="sm" variant="primary" onClick={loadMasterCatalogue} isLoading={inventoryLoading}>
+                  Search Catalogue
+                </Button>
+              </div>
+            </Card>
+
+            {/* Master Products Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {masterProducts.map((p) => {
+                const defaultVariant = p.variants?.find((v) => v.is_default) || p.variants?.[0];
+                const benchmarkMrp = defaultVariant ? parseFloat(String(defaultVariant.mrp)) : 0;
+                return (
+                  <Card key={p.id} className="flex flex-col justify-between hover:border-[#14533D]/40 transition p-4">
+                    <div>
+                      <div className="aspect-square bg-gray-50 rounded-lg p-2 mb-3 flex items-center justify-center overflow-hidden">
+                        {p.images?.[0] ? (
+                          <img src={p.images[0].image_url} alt={p.name} className="w-full h-full object-contain" />
+                        ) : (
+                          <span className="text-4xl">🛒</span>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] font-bold text-[#14533D] uppercase tracking-wide">
+                        {p.brand?.name || p.category?.name || 'Grocery'}
+                      </div>
+                      <h4 className="font-bold text-sm text-[#252B29] mt-0.5 line-clamp-1">{p.name}</h4>
+                      {p.name_or && <div className="text-xs text-gray-500 line-clamp-1">{p.name_or}</div>}
+
+                      <div className="text-xs text-gray-500 mt-1">
+                        Unit: {p.unit_value || 1} {p.unit}
+                        {p.is_weight_based && ' • ⚖️ Weight-based'}
+                      </div>
+
+                      {p.variants && p.variants.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-2">
+                          {p.variants.map((v) => (
+                            <span key={v.id} className="text-[10px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-600">
+                              {v.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t flex items-center justify-between">
+                      <div>
+                        <div className="text-[10px] text-gray-400">Default MRP</div>
+                        <div className="font-mono font-bold text-gray-800 text-sm">
+                          ₹{benchmarkMrp.toFixed(2)}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setShowAddProductModal(p);
+                          const firstVar = p.variants?.[0];
+                          const defaultPrice = firstVar ? parseFloat(String(firstVar.mrp)) : 50;
+                          setAddForm({
+                            product_id: p.id,
+                            product_variant_id: firstVar?.id || 0,
+                            selling_price: Math.round(defaultPrice * 0.9), // Suggested 10% discount
+                            mrp: defaultPrice,
+                            stock_status: 'in_stock',
+                            is_available: true,
+                            store_sku: `${p.sku || 'SKU'}-${store?.slug?.substring(0, 3).toUpperCase()}`,
+                          });
+                        }}
+                      >
+                        + Add to Store
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {activeTab === 'documents' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -1059,6 +1547,252 @@ export default function StoreApp() {
                 </Button>
               </div>
             </div>
+          </Modal>
+        )}
+
+        {/* Phase 4: Add Product to Supermarket Modal */}
+        {showAddProductModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowAddProductModal(null)}
+            title={`Add to Supermarket: ${showAddProductModal.name}`}
+          >
+            <form onSubmit={handleAddProductToStore} className="space-y-4 text-xs">
+              <div className="p-3 bg-gray-50 rounded-lg border flex items-center gap-3">
+                {showAddProductModal.images?.[0] ? (
+                  <img
+                    src={showAddProductModal.images[0].image_url}
+                    alt={showAddProductModal.name}
+                    className="w-12 h-12 object-contain bg-white rounded border p-1"
+                  />
+                ) : (
+                  <span className="text-3xl">🛒</span>
+                )}
+                <div>
+                  <h4 className="font-bold text-gray-900 text-sm">{showAddProductModal.name}</h4>
+                  {showAddProductModal.name_or && (
+                    <div className="text-xs text-gray-500">{showAddProductModal.name_or}</div>
+                  )}
+                  <div className="text-[11px] text-gray-400 mt-0.5">
+                    Category: {showAddProductModal.category?.name || 'Staples'} • Unit: {showAddProductModal.unit}
+                  </div>
+                </div>
+              </div>
+
+              {/* Variant Picker */}
+              {showAddProductModal.variants && showAddProductModal.variants.length > 0 && (
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Select Variant</label>
+                  <select
+                    value={addForm.product_variant_id}
+                    onChange={(e) => {
+                      const vId = Number(e.target.value);
+                      const selectedV = showAddProductModal.variants?.find((v) => v.id === vId);
+                      const mrpValue = selectedV ? parseFloat(String(selectedV.mrp)) : addForm.mrp;
+                      setAddForm({
+                        ...addForm,
+                        product_variant_id: vId,
+                        mrp: mrpValue,
+                        selling_price: Math.round(mrpValue * 0.9),
+                      });
+                    }}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    {showAddProductModal.variants.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} {v.name_or ? `(${v.name_or})` : ''} — Benchmark MRP: ₹{parseFloat(String(v.mrp)).toFixed(2)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Pricing Grid */}
+              <div className="grid grid-cols-2 gap-3 p-3 bg-emerald-50/50 rounded-xl border border-emerald-200">
+                <Input
+                  label="Supermarket Selling Price (₹) *"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={addForm.selling_price}
+                  onChange={(e) => setAddForm({ ...addForm, selling_price: Number(e.target.value) })}
+                />
+                <Input
+                  label="Maximum Retail Price (MRP ₹) *"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={addForm.mrp}
+                  onChange={(e) => setAddForm({ ...addForm, mrp: Number(e.target.value) })}
+                />
+              </div>
+
+              {Number(addForm.mrp) > 0 && (
+                <div className="text-right text-xs">
+                  {Number(addForm.selling_price) > Number(addForm.mrp) ? (
+                    <span className="text-red-600 font-bold">
+                      ⚠️ Error: Selling price cannot exceed MRP!
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 font-bold">
+                      Customer Discount: {Math.round(((addForm.mrp - addForm.selling_price) / addForm.mrp) * 100)}% OFF
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Stock Availability</label>
+                  <select
+                    value={addForm.stock_status}
+                    onChange={(e) => setAddForm({ ...addForm, stock_status: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="in_stock">In Stock (Available)</option>
+                    <option value="low_stock">Low Stock (Few left)</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </div>
+                <Input
+                  label="Store SKU / Internal Tag"
+                  placeholder="e.g. UFM-PROD-01"
+                  value={addForm.store_sku}
+                  onChange={(e) => setAddForm({ ...addForm, store_sku: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="addAvailable"
+                  checked={addForm.is_available}
+                  onChange={(e) => setAddForm({ ...addForm, is_available: e.target.checked })}
+                  className="rounded text-[#14533D]"
+                />
+                <label htmlFor="addAvailable" className="text-gray-700 font-medium">
+                  Make available for online customer orders immediately
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddProductModal(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={actionLoading}
+                  disabled={Number(addForm.selling_price) > Number(addForm.mrp)}
+                >
+                  Save & List Product
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 4: Edit Store Product Price & Stock Modal */}
+        {showEditPriceModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowEditPriceModal(null)}
+            title={`Edit Pricing & Stock: ${showEditPriceModal.product?.name}`}
+          >
+            <form onSubmit={handleUpdateStorePrice} className="space-y-4 text-xs">
+              <div className="p-3 bg-gray-50 rounded-lg border">
+                <div className="font-bold text-gray-900">{showEditPriceModal.product?.name}</div>
+                {showEditPriceModal.product?.name_or && (
+                  <div className="text-xs text-gray-500">{showEditPriceModal.product.name_or}</div>
+                )}
+                <div className="text-[11px] text-gray-400 mt-1">
+                  Variant: {showEditPriceModal.variant?.name || 'Default'} • Unit: {showEditPriceModal.product?.unit}
+                </div>
+              </div>
+
+              {/* Pricing Grid */}
+              <div className="grid grid-cols-2 gap-3 p-3 bg-emerald-50/50 rounded-xl border border-emerald-200">
+                <Input
+                  label="Store Selling Price (₹) *"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={editForm.selling_price}
+                  onChange={(e) => setEditForm({ ...editForm, selling_price: Number(e.target.value) })}
+                />
+                <Input
+                  label="MRP (₹) *"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={editForm.mrp}
+                  onChange={(e) => setEditForm({ ...editForm, mrp: Number(e.target.value) })}
+                />
+              </div>
+
+              {Number(editForm.mrp) > 0 && (
+                <div className="text-right text-xs">
+                  {Number(editForm.selling_price) > Number(editForm.mrp) ? (
+                    <span className="text-red-600 font-bold">
+                      ⚠️ Error: Selling price cannot exceed MRP!
+                    </span>
+                  ) : (
+                    <span className="text-emerald-700 font-bold">
+                      Customer Discount: {Math.round(((editForm.mrp - editForm.selling_price) / editForm.mrp) * 100)}% OFF
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Stock Status</label>
+                  <select
+                    value={editForm.stock_status}
+                    onChange={(e) => setEditForm({ ...editForm, stock_status: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="in_stock">In Stock</option>
+                    <option value="low_stock">Low Stock</option>
+                    <option value="out_of_stock">Out of Stock</option>
+                  </select>
+                </div>
+                <Input
+                  label="Store SKU"
+                  value={editForm.store_sku}
+                  onChange={(e) => setEditForm({ ...editForm, store_sku: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="editAvailable"
+                  checked={editForm.is_available}
+                  onChange={(e) => setEditForm({ ...editForm, is_available: e.target.checked })}
+                  className="rounded text-[#14533D]"
+                />
+                <label htmlFor="editAvailable" className="text-gray-700 font-medium">
+                  Active & Visible to Customers
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowEditPriceModal(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={actionLoading}
+                  disabled={Number(editForm.selling_price) > Number(editForm.mrp)}
+                >
+                  Update Price
+                </Button>
+              </div>
+            </form>
           </Modal>
         )}
       </main>

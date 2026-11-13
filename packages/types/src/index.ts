@@ -348,3 +348,144 @@ export interface ApiResponse<T = any> {
   metrics?: StoreMetrics;
   errors?: Record<string, string[]>;
 }
+
+// ----------------------------------------------------
+// PHASE 4: PRODUCT CATALOGUE & STORE PRICING TYPES
+// ----------------------------------------------------
+
+export type ProductUnit = 'kg' | 'g' | 'l' | 'ml' | 'piece' | 'packet' | 'box';
+export type ProductStatus = 'draft' | 'published' | 'archived';
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
+
+export interface Category {
+  id: number;
+  uuid: string;
+  parent_id?: number | null;
+  name: string;
+  name_or?: string | null;
+  slug: string;
+  description?: string | null;
+  description_or?: string | null;
+  image_url?: string | null;
+  icon_url?: string | null;
+  sort_order: number;
+  is_active: boolean;
+  parent?: Category | null;
+  children?: Category[];
+  products_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Brand {
+  id: number;
+  uuid: string;
+  name: string;
+  name_or?: string | null;
+  slug: string;
+  description?: string | null;
+  logo_url?: string | null;
+  is_active: boolean;
+  products_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ProductTaxRate {
+  id: number;
+  name: string;
+  rate: number | string;
+  hsn_code?: string | null;
+  is_active: boolean;
+}
+
+export interface ProductVariant {
+  id: number;
+  uuid: string;
+  product_id: number;
+  name: string;
+  name_or?: string | null;
+  sku?: string | null;
+  barcode?: string | null;
+  unit: ProductUnit;
+  unit_value: number | string;
+  weight_grams?: number | string | null;
+  mrp: number | string;
+  is_default: boolean;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface ProductImage {
+  id: number;
+  uuid: string;
+  product_id: number;
+  image_url: string;
+  alt_text?: string | null;
+  is_primary: boolean;
+  sort_order: number;
+}
+
+export interface ProductAttribute {
+  id: number;
+  product_id: number;
+  attribute_name: string;
+  attribute_value: string;
+  attribute_name_or?: string | null;
+  attribute_value_or?: string | null;
+}
+
+export interface Product {
+  id: number;
+  uuid: string;
+  category_id: number;
+  brand_id?: number | null;
+  tax_rate_id?: number | null;
+  name: string;
+  name_or?: string | null;
+  slug: string;
+  description?: string | null;
+  description_or?: string | null;
+  sku?: string | null;
+  barcode?: string | null;
+  unit: ProductUnit;
+  unit_value: number | string;
+  net_weight_value?: number | string | null;
+  net_weight_unit?: string | null;
+  pack_quantity?: number;
+  is_weight_based: boolean;
+  status: ProductStatus;
+  is_active: boolean;
+  category?: Category;
+  brand?: Brand | null;
+  tax_rate?: ProductTaxRate | null;
+  variants?: ProductVariant[];
+  images?: ProductImage[];
+  attributes?: ProductAttribute[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StoreProduct {
+  id: number;
+  uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  product_id: number;
+  product_variant_id?: number | null;
+  selling_price: number | string;
+  mrp: number | string;
+  discount_percentage: number | string;
+  stock_status: StockStatus;
+  is_available: boolean;
+  is_visible: boolean;
+  is_featured: boolean;
+  store_sku?: string | null;
+  product?: Product;
+  variant?: ProductVariant | null;
+  store?: Store;
+  branch?: StoreBranch | null;
+  created_at?: string;
+  updated_at?: string;
+}
+

@@ -528,3 +528,213 @@ export const Navbar: React.FC<{
     </header>
   );
 };
+
+// ==========================================
+// PRODUCT CARD (Phase 4: Bilingual Grocery Card)
+// ==========================================
+export interface ProductCardProps {
+  id: string | number;
+  name: string;
+  nameOr?: string | null;
+  brand?: string | null;
+  category?: string | null;
+  imageUrl?: string | null;
+  unit: string;
+  unitValue?: number | string;
+  isWeightBased?: boolean;
+  sellingPrice: number | string;
+  mrp: number | string;
+  discountPercentage?: number | string;
+  stockStatus?: 'in_stock' | 'low_stock' | 'out_of_stock';
+  isAvailable?: boolean;
+  storeName?: string;
+  variants?: Array<{ id: number | string; name: string; nameOr?: string | null; mrp: number | string }>;
+  selectedVariantId?: number | string;
+  onSelectVariant?: (variantId: number | string) => void;
+  onAddToCart?: () => void;
+  onEdit?: () => void;
+  actionLabel?: string;
+  locale?: 'en' | 'or';
+  className?: string;
+}
+
+export const ProductCard: React.FC<ProductCardProps> = ({
+  name,
+  nameOr,
+  brand,
+  category,
+  imageUrl,
+  unit,
+  unitValue,
+  isWeightBased = false,
+  sellingPrice,
+  mrp,
+  discountPercentage,
+  stockStatus = 'in_stock',
+  isAvailable = true,
+  storeName,
+  variants = [],
+  selectedVariantId,
+  onSelectVariant,
+  onAddToCart,
+  onEdit,
+  actionLabel = 'Add',
+  locale = 'en',
+  className = '',
+}) => {
+  const numSelling = typeof sellingPrice === 'string' ? parseFloat(sellingPrice) : sellingPrice;
+  const numMrp = typeof mrp === 'string' ? parseFloat(mrp) : mrp;
+  const discount =
+    discountPercentage !== undefined
+      ? typeof discountPercentage === 'string'
+        ? parseFloat(discountPercentage)
+        : discountPercentage
+      : numMrp > numSelling
+      ? Math.round(((numMrp - numSelling) / numMrp) * 100)
+      : 0;
+
+  const isOutOfStock = stockStatus === 'out_of_stock' || !isAvailable;
+
+  return (
+    <div
+      className={`bg-white rounded-xl border border-gray-200 hover:border-[#14533D]/40 transition-all duration-200 hover:shadow-md flex flex-col justify-between overflow-hidden group ${
+        isOutOfStock ? 'opacity-75' : ''
+      } ${className}`}
+    >
+      {/* Product Image & Badges */}
+      <div className="relative aspect-square w-full bg-gray-50 flex items-center justify-center p-3 overflow-hidden">
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={name}
+            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+            loading="lazy"
+          />
+        ) : (
+          <div className="text-gray-300 flex flex-col items-center justify-center gap-1">
+            <span className="text-3xl">🛒</span>
+            <span className="text-[10px] text-gray-400 font-medium">No Image</span>
+          </div>
+        )}
+
+        {/* Top Floating Badges */}
+        <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+          {discount > 0 && !isOutOfStock && (
+            <span className="bg-[#14533D] text-white text-[10px] font-black px-2 py-0.5 rounded shadow">
+              {discount}% OFF
+            </span>
+          )}
+          {isWeightBased && (
+            <span className="bg-emerald-100 text-[#14533D] text-[9px] font-bold px-1.5 py-0.5 rounded border border-emerald-300">
+              ⚖️ By Weight
+            </span>
+          )}
+        </div>
+
+        {/* Stock Status Badge */}
+        {isOutOfStock && (
+          <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center">
+            <span className="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded shadow">
+              Out of Stock
+            </span>
+          </div>
+        )}
+
+        {stockStatus === 'low_stock' && !isOutOfStock && (
+          <span className="absolute bottom-2 left-2 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
+            Only few left
+          </span>
+        )}
+      </div>
+
+      {/* Content */}
+      <div className="p-3.5 flex flex-col flex-1 justify-between">
+        <div>
+          {/* Brand & Category */}
+          <div className="flex items-center justify-between text-[11px] text-gray-500 mb-1">
+            <span className="font-semibold text-[#14533D] uppercase tracking-wider text-[10px] truncate">
+              {brand || category || 'Grocery'}
+            </span>
+            {storeName && (
+              <span className="text-[9px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded truncate max-w-[100px]">
+                {storeName}
+              </span>
+            )}
+          </div>
+
+          {/* Bilingual Product Name */}
+          <h4 className="font-bold text-sm text-[#252B29] line-clamp-1 leading-snug" title={name}>
+            {name}
+          </h4>
+          {nameOr && (
+            <div className="text-xs text-gray-600 font-normal line-clamp-1 mt-0.5" title={nameOr}>
+              {nameOr}
+            </div>
+          )}
+
+          {/* Unit / Weight specification */}
+          <div className="text-xs text-gray-500 mt-1">
+            {unitValue ? `${unitValue} ` : ''}
+            {unit}
+          </div>
+
+          {/* Multi-variant selector */}
+          {variants.length > 1 && (
+            <div className="flex flex-wrap gap-1 mt-2">
+              {variants.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => onSelectVariant && onSelectVariant(v.id)}
+                  className={`text-[10px] px-2 py-0.5 rounded border transition ${
+                    selectedVariantId === v.id
+                      ? 'border-[#14533D] bg-[#14533D] text-white font-bold'
+                      : 'border-gray-200 text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  {locale === 'or' && v.nameOr ? v.nameOr : v.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Pricing & Action */}
+        <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between">
+          <div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-base font-extrabold text-[#14533D]">₹{numSelling.toFixed(2)}</span>
+              {numMrp > numSelling && (
+                <span className="text-xs text-gray-400 line-through">₹{numMrp.toFixed(2)}</span>
+              )}
+            </div>
+          </div>
+
+          {onEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onEdit}
+              className="text-xs px-2.5 py-1"
+            >
+              Edit Price
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant={isOutOfStock ? 'outline' : 'secondary'}
+              size="sm"
+              disabled={isOutOfStock}
+              onClick={onAddToCart}
+              className="text-xs px-3 py-1 font-bold shadow-sm"
+            >
+              + {actionLabel}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
-import type { Store, StoreDocument, StoreMetrics, User } from '@odiamart/types';
+import type { Brand, Category, Product, ProductVariant, Store, StoreDocument, StoreMetrics, User } from '@odiamart/types';
 
 export default function AdminApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -38,8 +38,71 @@ export default function AdminApp() {
   const [docRejectReason, setDocRejectReason] = useState('');
 
   // Tabs
-  const [activeTab, setActiveTab] = useState<'stores' | 'commissions' | 'audit'>('stores');
+  const [activeTab, setActiveTab] = useState<'stores' | 'catalogue' | 'commissions' | 'audit'>('stores');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  // Phase 4: Master Catalogue State
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [brands, setBrands] = useState<Brand[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [catalogueSubTab, setCatalogueSubTab] = useState<'products' | 'categories' | 'brands'>('products');
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [catSearch, setCatSearch] = useState('');
+  const [selectedCatFilter, setSelectedCatFilter] = useState('');
+
+  // Master Catalogue Modals
+  const [showAddProductModal, setShowAddProductModal] = useState(false);
+  const [showAddVariantModal, setShowAddVariantModal] = useState<Product | null>(null);
+  const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
+  const [showAddBrandModal, setShowAddBrandModal] = useState(false);
+
+  // Product Form
+  const [productForm, setProductForm] = useState({
+    name: '',
+    name_or: '',
+    category_id: '',
+    brand_id: '',
+    unit: 'kg',
+    unit_value: 1,
+    is_weight_based: false,
+    mrp: 60,
+    sku: '',
+    barcode: '',
+    description: '',
+    description_or: '',
+    image_url: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=400&q=80',
+  });
+
+  // Variant Form
+  const [variantForm, setVariantForm] = useState({
+    name: '',
+    name_or: '',
+    unit: 'kg',
+    unit_value: 1,
+    weight_grams: 1000,
+    mrp: 60,
+    sku: '',
+    barcode: '',
+  });
+
+  // Category Form
+  const [categoryForm, setCategoryForm] = useState({
+    name: '',
+    name_or: '',
+    slug: '',
+    parent_id: '',
+    icon_url: '📦',
+    description: '',
+  });
+
+  // Brand Form
+  const [brandForm, setBrandForm] = useState({
+    name: '',
+    name_or: '',
+    slug: '',
+    description: '',
+    logo_url: '',
+  });
 
   // Profile modal
   const [showProfile, setShowProfile] = useState(false);
@@ -96,6 +159,114 @@ export default function AdminApp() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const loadCatalogue = async () => {
+    setCatalogueLoading(true);
+    try {
+      const [catRes, brandRes, prodRes] = await Promise.all([
+        apiClient.admin.getCategories(),
+        apiClient.admin.getBrands(),
+        apiClient.admin.getProducts({
+          category_id: selectedCatFilter || undefined,
+          search: catSearch || undefined,
+        }),
+      ]);
+      if (catRes.success) setCategories(catRes.data || []);
+      if (brandRes.success) setBrands(brandRes.data || []);
+      if (prodRes.success) setProducts(prodRes.data?.data || []);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setCatalogueLoading(false);
+    }
+  };
+
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await apiClient.admin.createProduct({
+        ...productForm,
+        slug: productForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+        variants: [
+          {
+            name: `${productForm.unit_value} ${productForm.unit}`,
+            unit: productForm.unit,
+            unit_value: productForm.unit_value,
+            mrp: productForm.mrp,
+            is_default: true,
+          },
+        ],
+      });
+      if (res.success) {
+        setShowAddProductModal(false);
+        loadCatalogue();
+        alert('Master product added to OdiaMart catalogue.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create product');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreateVariant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showAddVariantModal) return;
+    setActionLoading(true);
+    try {
+      const res = await apiClient.admin.addProductVariant(showAddVariantModal.id, variantForm);
+      if (res.success) {
+        setShowAddVariantModal(null);
+        loadCatalogue();
+        alert('Variant added successfully.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to add variant');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const slug = categoryForm.slug || categoryForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const res = await apiClient.admin.createCategory({
+        ...categoryForm,
+        slug,
+        parent_id: categoryForm.parent_id ? Number(categoryForm.parent_id) : null,
+      });
+      if (res.success) {
+        setShowAddCategoryModal(false);
+        loadCatalogue();
+        alert('Category added successfully.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create category');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreateBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const slug = brandForm.slug || brandForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const res = await apiClient.admin.createBrand({ ...brandForm, slug });
+      if (res.success) {
+        setShowAddBrandModal(false);
+        loadCatalogue();
+        alert('Brand added successfully.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create brand');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -424,6 +595,20 @@ export default function AdminApp() {
             Supermarkets Registry ({stores.length})
           </button>
 
+          <button
+            onClick={() => {
+              setActiveTab('catalogue');
+              loadCatalogue();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === 'catalogue'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Master Catalogue ({products.length})
+          </button>
+
           {hasCommissionPerm && (
             <button
               onClick={() => setActiveTab('commissions')}
@@ -543,6 +728,270 @@ export default function AdminApp() {
               </table>
             </div>
           </Card>
+        )}
+
+        {/* Master Catalogue Tab (Phase 4) */}
+        {activeTab === 'catalogue' && (
+          <div className="space-y-6">
+            {/* Sub-navigation & Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-gray-200">
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setCatalogueSubTab('products')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    catalogueSubTab === 'products'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  Global Products ({products.length})
+                </button>
+                <button
+                  onClick={() => setCatalogueSubTab('categories')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    catalogueSubTab === 'categories'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  Categories ({categories.length})
+                </button>
+                <button
+                  onClick={() => setCatalogueSubTab('brands')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    catalogueSubTab === 'brands'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  Brands ({brands.length})
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                {catalogueSubTab === 'products' && (
+                  <Button size="sm" variant="primary" onClick={() => setShowAddProductModal(true)}>
+                    + Add Master Product
+                  </Button>
+                )}
+                {catalogueSubTab === 'categories' && (
+                  <Button size="sm" variant="primary" onClick={() => setShowAddCategoryModal(true)}>
+                    + Add Category
+                  </Button>
+                )}
+                {catalogueSubTab === 'brands' && (
+                  <Button size="sm" variant="primary" onClick={() => setShowAddBrandModal(true)}>
+                    + Add Brand
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* Products Subtab */}
+            {catalogueSubTab === 'products' && (
+              <Card>
+                <div className="flex flex-col sm:flex-row gap-3 mb-4">
+                  <div className="flex-1">
+                    <input
+                      type="text"
+                      placeholder="Search master products by English or Odia name..."
+                      value={catSearch}
+                      onChange={(e) => setCatSearch(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && loadCatalogue()}
+                      className="w-full text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                    />
+                  </div>
+                  <select
+                    value={selectedCatFilter}
+                    onChange={(e) => {
+                      setSelectedCatFilter(e.target.value);
+                      setTimeout(loadCatalogue, 50);
+                    }}
+                    className="text-xs px-3 py-2 border rounded-lg bg-white"
+                  >
+                    <option value="">All Categories</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_or ? `(${c.name_or})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <Button size="sm" variant="outline" onClick={loadCatalogue} isLoading={catalogueLoading}>
+                    Filter
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase">
+                        <th className="py-3 px-4">Product Details</th>
+                        <th className="py-3 px-4">Category & Brand</th>
+                        <th className="py-3 px-4">Unit & Type</th>
+                        <th className="py-3 px-4">Variants & Benchmark MRP</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {products.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="text-center py-8 text-gray-500 text-xs">
+                            No products found in master catalogue.
+                          </td>
+                        </tr>
+                      ) : (
+                        products.map((p) => (
+                          <tr key={p.id} className="hover:bg-gray-50/80 transition">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                {p.images?.[0] ? (
+                                  <img
+                                    src={p.images[0].image_url}
+                                    alt={p.name}
+                                    className="w-10 h-10 object-contain rounded border bg-white p-0.5"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded border bg-gray-100 flex items-center justify-center text-xs">
+                                    🛒
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="font-bold text-[#252B29]">{p.name}</div>
+                                  {p.name_or && (
+                                    <div className="text-xs text-gray-600 font-normal">{p.name_or}</div>
+                                  )}
+                                  <div className="text-[11px] text-gray-400 font-mono">SKU: {p.sku || 'N/A'}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-xs">
+                              <div className="font-semibold text-gray-800">{p.category?.name || 'Uncategorized'}</div>
+                              <div className="text-[#14533D] font-bold">{p.brand?.name || 'Generic'}</div>
+                            </td>
+                            <td className="py-3 px-4 text-xs">
+                              <div className="font-bold text-gray-700 capitalize">{p.unit}</div>
+                              {p.is_weight_based && (
+                                <span className="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.5 rounded">
+                                  ⚖️ By Weight
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-xs">
+                              <div className="flex flex-wrap gap-1 max-w-xs">
+                                {p.variants?.map((v) => (
+                                  <span
+                                    key={v.id}
+                                    className="bg-gray-100 text-gray-700 text-[10px] px-2 py-0.5 rounded border border-gray-200"
+                                  >
+                                    {v.name}: ₹{parseFloat(String(v.mrp)).toFixed(2)}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-xs">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-800 uppercase">
+                                {p.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setShowAddVariantModal(p);
+                                  setVariantForm({
+                                    name: '',
+                                    name_or: '',
+                                    unit: p.unit,
+                                    unit_value: 1,
+                                    weight_grams: 1000,
+                                    mrp: 50,
+                                    sku: `${p.sku || 'PROD'}-V2`,
+                                    barcode: '',
+                                  });
+                                }}
+                              >
+                                + Variant
+                              </Button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Categories Subtab */}
+            {catalogueSubTab === 'categories' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {categories.map((cat) => (
+                  <Card key={cat.id} className="hover:border-[#14533D]/40 transition">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <span className="text-2xl p-2 bg-gray-50 rounded-lg">{cat.icon_url || '📦'}</span>
+                        <div>
+                          <h4 className="font-bold text-[#252B29] text-sm">{cat.name}</h4>
+                          {cat.name_or && <div className="text-xs text-gray-600">{cat.name_or}</div>}
+                          <div className="text-[10px] font-mono text-gray-400 mt-0.5">slug: {cat.slug}</div>
+                        </div>
+                      </div>
+                      <span className="text-xs bg-gray-100 text-gray-600 font-bold px-2 py-0.5 rounded">
+                        #{cat.sort_order}
+                      </span>
+                    </div>
+
+                    {cat.description && (
+                      <p className="text-xs text-gray-500 mt-3 pt-2 border-t">{cat.description}</p>
+                    )}
+
+                    {cat.children && cat.children.length > 0 && (
+                      <div className="mt-3 pt-2 border-t">
+                        <div className="text-[10px] uppercase font-bold text-gray-400 mb-1">
+                          Subcategories ({cat.children.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {cat.children.map((sub) => (
+                            <span
+                              key={sub.id}
+                              className="text-[11px] bg-emerald-50 text-[#14533D] px-2 py-0.5 rounded border border-emerald-200"
+                            >
+                              {sub.name} {sub.name_or ? `(${sub.name_or})` : ''}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {/* Brands Subtab */}
+            {catalogueSubTab === 'brands' && (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {brands.map((b) => (
+                  <Card key={b.id} className="text-center p-4 hover:border-[#14533D]/40 transition">
+                    <div className="w-14 h-14 mx-auto mb-2 rounded-full bg-gray-50 border flex items-center justify-center overflow-hidden">
+                      {b.logo_url ? (
+                        <img src={b.logo_url} alt={b.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-xl font-black text-[#14533D]">{b.name[0]}</span>
+                      )}
+                    </div>
+                    <h4 className="font-bold text-[#252B29] text-sm">{b.name}</h4>
+                    {b.name_or && <div className="text-xs text-gray-600">{b.name_or}</div>}
+                    <div className="text-[10px] font-mono text-gray-400 mt-1">{b.slug}</div>
+                    {b.description && (
+                      <p className="text-[11px] text-gray-500 mt-2 line-clamp-2">{b.description}</p>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Commissions Tab */}
@@ -885,6 +1334,333 @@ export default function AdminApp() {
                 </Button>
               </div>
             </div>
+          </Modal>
+        )}
+
+        {/* Master Product Modal */}
+        {showAddProductModal && (
+          <Modal isOpen={true} onClose={() => setShowAddProductModal(false)} title="Add Master Catalogue Product">
+            <form onSubmit={handleCreateProduct} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="Product Name (English)"
+                  required
+                  placeholder="e.g. OMFED Cow Ghee"
+                  value={productForm.name}
+                  onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                />
+                <Input
+                  label="Product Name (Odia / ଓଡ଼ିଆ)"
+                  placeholder="e.g. ଓମଫେଡ୍ ଗାଈ ଘିଅ"
+                  value={productForm.name_or}
+                  onChange={(e) => setProductForm({ ...productForm, name_or: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Category</label>
+                  <select
+                    required
+                    value={productForm.category_id}
+                    onChange={(e) => setProductForm({ ...productForm, category_id: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">Select Category</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_or ? `(${c.name_or})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Brand</label>
+                  <select
+                    value={productForm.brand_id}
+                    onChange={(e) => setProductForm({ ...productForm, brand_id: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">Select Brand (Optional)</option>
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} {b.name_or ? `(${b.name_or})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Unit of Measure</label>
+                  <select
+                    value={productForm.unit}
+                    onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="kg">kg (Kilogram)</option>
+                    <option value="g">g (Gram)</option>
+                    <option value="l">l (Litre)</option>
+                    <option value="ml">ml (Millilitre)</option>
+                    <option value="piece">piece</option>
+                    <option value="packet">packet</option>
+                    <option value="box">box</option>
+                  </select>
+                </div>
+                <Input
+                  label="Unit Value"
+                  type="number"
+                  step="any"
+                  required
+                  value={productForm.unit_value}
+                  onChange={(e) => setProductForm({ ...productForm, unit_value: Number(e.target.value) })}
+                />
+                <Input
+                  label="Benchmark MRP (₹)"
+                  type="number"
+                  step="any"
+                  required
+                  value={productForm.mrp}
+                  onChange={(e) => setProductForm({ ...productForm, mrp: Number(e.target.value) })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="SKU Code"
+                  placeholder="e.g. GHEE-OMF-500"
+                  value={productForm.sku}
+                  onChange={(e) => setProductForm({ ...productForm, sku: e.target.value })}
+                />
+                <Input
+                  label="Barcode / EAN"
+                  placeholder="e.g. 8901234567890"
+                  value={productForm.barcode}
+                  onChange={(e) => setProductForm({ ...productForm, barcode: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="weightBased"
+                  checked={productForm.is_weight_based}
+                  onChange={(e) => setProductForm({ ...productForm, is_weight_based: e.target.checked })}
+                  className="rounded text-[#14533D]"
+                />
+                <label htmlFor="weightBased" className="text-gray-700 font-medium">
+                  Is Weight-Based Produce (sold in loose fractional weights)
+                </label>
+              </div>
+
+              <Input
+                label="Product Image URL"
+                value={productForm.image_url}
+                onChange={(e) => setProductForm({ ...productForm, image_url: e.target.value })}
+              />
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddProductModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Add Master Product
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Add Variant Modal */}
+        {showAddVariantModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowAddVariantModal(null)}
+            title={`Add Variant to ${showAddVariantModal.name}`}
+          >
+            <form onSubmit={handleCreateVariant} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="Variant Name"
+                  required
+                  placeholder="e.g. 5 kg Family Pack"
+                  value={variantForm.name}
+                  onChange={(e) => setVariantForm({ ...variantForm, name: e.target.value })}
+                />
+                <Input
+                  label="Odia Name (ଓଡ଼ିଆ)"
+                  placeholder="e.g. ୫ କିଲୋ ପ୍ୟାକ୍"
+                  value={variantForm.name_or}
+                  onChange={(e) => setVariantForm({ ...variantForm, name_or: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Unit</label>
+                  <select
+                    value={variantForm.unit}
+                    onChange={(e) => setVariantForm({ ...variantForm, unit: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="kg">kg</option>
+                    <option value="g">g</option>
+                    <option value="l">l</option>
+                    <option value="ml">ml</option>
+                    <option value="piece">piece</option>
+                    <option value="packet">packet</option>
+                    <option value="box">box</option>
+                  </select>
+                </div>
+                <Input
+                  label="Unit Value"
+                  type="number"
+                  step="any"
+                  value={variantForm.unit_value}
+                  onChange={(e) => setVariantForm({ ...variantForm, unit_value: Number(e.target.value) })}
+                />
+                <Input
+                  label="Weight (grams)"
+                  type="number"
+                  value={variantForm.weight_grams}
+                  onChange={(e) => setVariantForm({ ...variantForm, weight_grams: Number(e.target.value) })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="Default MRP (₹)"
+                  type="number"
+                  step="any"
+                  required
+                  value={variantForm.mrp}
+                  onChange={(e) => setVariantForm({ ...variantForm, mrp: Number(e.target.value) })}
+                />
+                <Input
+                  label="Variant SKU"
+                  value={variantForm.sku}
+                  onChange={(e) => setVariantForm({ ...variantForm, sku: e.target.value })}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddVariantModal(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Add Variant
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Add Category Modal */}
+        {showAddCategoryModal && (
+          <Modal isOpen={true} onClose={() => setShowAddCategoryModal(false)} title="Add Product Category">
+            <form onSubmit={handleCreateCategory} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="Category Name (English)"
+                  required
+                  placeholder="e.g. Organic Staples"
+                  value={categoryForm.name}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })}
+                />
+                <Input
+                  label="Category Name (Odia / ଓଡ଼ିଆ)"
+                  placeholder="e.g. ଜୈବିକ ଡାଲି ଓ ଚାଉଳ"
+                  value={categoryForm.name_or}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, name_or: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Parent Category</label>
+                  <select
+                    value={categoryForm.parent_id}
+                    onChange={(e) => setCategoryForm({ ...categoryForm, parent_id: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">None (Top-Level Root Category)</option>
+                    {categories.filter((c) => !c.parent_id).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.name_or ? `(${c.name_or})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Input
+                  label="Category Icon (Emoji or Char)"
+                  value={categoryForm.icon_url}
+                  onChange={(e) => setCategoryForm({ ...categoryForm, icon_url: e.target.value })}
+                />
+              </div>
+
+              <Input
+                label="Description"
+                placeholder="Brief category summary"
+                value={categoryForm.description}
+                onChange={(e) => setCategoryForm({ ...categoryForm, description: e.target.value })}
+              />
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddCategoryModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Create Category
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Add Brand Modal */}
+        {showAddBrandModal && (
+          <Modal isOpen={true} onClose={() => setShowAddBrandModal(false)} title="Add Brand to OdiaMart">
+            <form onSubmit={handleCreateBrand} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="Brand Name"
+                  required
+                  placeholder="e.g. OMFED"
+                  value={brandForm.name}
+                  onChange={(e) => setBrandForm({ ...brandForm, name: e.target.value })}
+                />
+                <Input
+                  label="Odia Name (ଓଡ଼ିଆ)"
+                  placeholder="e.g. ଓମଫେଡ୍"
+                  value={brandForm.name_or}
+                  onChange={(e) => setBrandForm({ ...brandForm, name_or: e.target.value })}
+                />
+              </div>
+
+              <Input
+                label="Logo Image URL"
+                placeholder="https://..."
+                value={brandForm.logo_url}
+                onChange={(e) => setBrandForm({ ...brandForm, logo_url: e.target.value })}
+              />
+
+              <Input
+                label="Brand Description"
+                placeholder="e.g. Odisha State Cooperative Milk Producers Federation Ltd."
+                value={brandForm.description}
+                onChange={(e) => setBrandForm({ ...brandForm, description: e.target.value })}
+              />
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddBrandModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Create Brand
+                </Button>
+              </div>
+            </form>
           </Modal>
         )}
 

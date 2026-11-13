@@ -110,6 +110,18 @@ class Store extends Model
             ->withTimestamps();
     }
 
+    public function storeProducts(): HasMany
+    {
+        return $this->hasMany(StoreProduct::class, 'store_id');
+    }
+
+    public function products(): BelongsToMany
+    {
+        return $this->belongsToMany(Product::class, 'store_products', 'store_id', 'product_id')
+            ->withPivot('product_variant_id', 'selling_price', 'mrp', 'discount_percentage', 'stock_status', 'is_available', 'is_visible')
+            ->withTimestamps();
+    }
+
     public function verifiedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');

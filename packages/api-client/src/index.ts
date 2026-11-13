@@ -1,10 +1,16 @@
 import type {
   ApiResponse,
   AuthResponseData,
+  Brand,
+  Category,
   OtpRequestResult,
+  Product,
+  ProductImage,
+  ProductVariant,
   Store,
   StoreBranch,
   StoreDocument,
+  StoreProduct,
   StoreRegistrationPayload,
   StoreStaff,
   Supermarket,
@@ -166,6 +172,39 @@ export class OdiaMartApiClient {
 
     getStore: (slug: string) =>
       this.request<ApiResponse<Store | Supermarket>>(`/public/stores/${slug}`),
+
+    getCategories: () =>
+      this.request<ApiResponse<Category[]>>('/public/categories'),
+
+    getStoreProducts: (
+      storeSlug: string,
+      params?: {
+        category_id?: number | string;
+        brand_id?: number | string;
+        search?: string;
+        featured?: boolean;
+        page?: number;
+        per_page?: number;
+      }
+    ) => {
+      const query = new URLSearchParams();
+      if (params?.category_id) query.append('category_id', params.category_id.toString());
+      if (params?.brand_id) query.append('brand_id', params.brand_id.toString());
+      if (params?.search) query.append('search', params.search);
+      if (params?.featured) query.append('featured', 'true');
+      if (params?.page) query.append('page', params.page.toString());
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<{
+        success: boolean;
+        store: { name: string; slug: string; uuid: string; town: string };
+        data: { data: StoreProduct[]; total: number; current_page: number; last_page: number };
+      }>(`/public/stores/${storeSlug}/products?${query.toString()}`);
+    },
+
+    getStoreProductDetail: (storeSlug: string, productSlug: string) =>
+      this.request<ApiResponse<{ product: Product; store_listings: StoreProduct[] }>>(
+        `/public/stores/${storeSlug}/products/${productSlug}`
+      ),
   };
 
   admin = {
@@ -241,6 +280,93 @@ export class OdiaMartApiClient {
 
     getAuditLogs: (page: number = 1) =>
       this.request<ApiResponse<any>>(`/admin/audit-logs?page=${page}`),
+
+    // Phase 4: Master Catalogue Management
+    // Categories
+    getCategories: () => this.request<ApiResponse<Category[]>>('/admin/categories'),
+
+    createCategory: (data: Partial<Category>) =>
+      this.request<ApiResponse<Category>>('/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateCategory: (id: string | number, data: Partial<Category>) =>
+      this.request<ApiResponse<Category>>(`/admin/categories/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteCategory: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/admin/categories/${id}`, {
+        method: 'DELETE',
+      }),
+
+    // Brands
+    getBrands: () => this.request<ApiResponse<Brand[]>>('/admin/brands'),
+
+    createBrand: (data: Partial<Brand>) =>
+      this.request<ApiResponse<Brand>>('/admin/brands', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateBrand: (id: string | number, data: Partial<Brand>) =>
+      this.request<ApiResponse<Brand>>(`/admin/brands/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteBrand: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/admin/brands/${id}`, {
+        method: 'DELETE',
+      }),
+
+    // Products
+    getProducts: (params?: { category_id?: string; brand_id?: string; status?: string; search?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.category_id) query.append('category_id', params.category_id);
+      if (params?.brand_id) query.append('brand_id', params.brand_id);
+      if (params?.status) query.append('status', params.status);
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: Product[]; total: number; current_page: number; last_page: number };
+      }>(`/admin/products?${query.toString()}`);
+    },
+
+    getProduct: (id: string | number) =>
+      this.request<ApiResponse<Product>>(`/admin/products/${id}`),
+
+    createProduct: (data: any) =>
+      this.request<ApiResponse<Product>>('/admin/products', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateProduct: (id: string | number, data: any) =>
+      this.request<ApiResponse<Product>>(`/admin/products/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteProduct: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/admin/products/${id}`, {
+        method: 'DELETE',
+      }),
+
+    addProductVariant: (productId: string | number, data: any) =>
+      this.request<ApiResponse<ProductVariant>>(`/admin/products/${productId}/variants`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    addProductImage: (productId: string | number, data: any) =>
+      this.request<ApiResponse<ProductImage>>(`/admin/products/${productId}/images`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   };
 
   store = {
@@ -327,6 +453,83 @@ export class OdiaMartApiClient {
 
     removeStaff: (id: string) =>
       this.request<ApiResponse<{ success: boolean }>>(`/store/staff/${id}`, {
+        method: 'DELETE',
+      }),
+
+    // Phase 4: Store Catalogue & Custom Pricing
+    browseCatalogue: (params?: { search?: string; category_id?: string; brand_id?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.search) query.append('search', params.search);
+      if (params?.category_id) query.append('category_id', params.category_id);
+      if (params?.brand_id) query.append('brand_id', params.brand_id);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: Product[]; total: number; current_page: number; last_page: number };
+      }>(`/store/catalogue?${query.toString()}`);
+    },
+
+    getProducts: (params?: { search?: string; stock_status?: string; category_id?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.search) query.append('search', params.search);
+      if (params?.stock_status) query.append('stock_status', params.stock_status);
+      if (params?.category_id) query.append('category_id', params.category_id);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: StoreProduct[]; total: number; current_page: number; last_page: number };
+      }>(`/store/products?${query.toString()}`);
+    },
+
+    addStoreProduct: (data: {
+      product_id: number | string;
+      product_variant_id?: number | string;
+      branch_id?: number | string;
+      selling_price: number | string;
+      mrp: number | string;
+      store_sku?: string;
+      stock_status?: string;
+      is_available?: boolean;
+      is_visible?: boolean;
+      is_featured?: boolean;
+    }) =>
+      this.request<ApiResponse<StoreProduct>>('/store/products', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateStoreProduct: (
+      id: string | number,
+      data: {
+        selling_price?: number | string;
+        mrp?: number | string;
+        stock_status?: string;
+        is_available?: boolean;
+        is_visible?: boolean;
+        is_featured?: boolean;
+        store_sku?: string;
+      }
+    ) =>
+      this.request<ApiResponse<StoreProduct>>(`/store/products/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    updateStoreProductStatus: (
+      id: string | number,
+      data: {
+        stock_status?: string;
+        is_available?: boolean;
+        is_visible?: boolean;
+      }
+    ) =>
+      this.request<ApiResponse<StoreProduct>>(`/store/products/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+
+    removeStoreProduct: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/store/products/${id}`, {
         method: 'DELETE',
       }),
   };

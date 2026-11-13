@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (32 tests, 144 assertions):
+# Run backend PHPUnit / Pest tests (42 tests, 292 assertions):
 cd backend
 php artisan test
 
@@ -131,8 +131,27 @@ cd ..
 pnpm test
 
 # Build all 5 frontend apps + shared packages:
-pnpm -r run build
+pnpm build
 ```
+
+---
+
+## 🛒 Phase 4 Scalable Grocery Product Catalogue & Multi-Store Pricing
+
+### 1. Database Architecture
+- **`categories`**: Hierarchical category tree (root categories, subcategories) with Odia script names (`name_or`), descriptions (`description_or`), icon emojis, and sort orders.
+- **`brands`**: National and regional Odisha brands (OMFED, Aashirvaad, Tata Sampann, Fortune, Amul, Ruchi) with Odia translations.
+- **`product_tax_rates`**: Standard GST slabs (0% fresh produce/milk, 5% packaged staples/oil, 12% processed foods, 18% household care) and HSN codes.
+- **`products`**: Master benchmark catalogue products with bilingual names, SKUs, units of measure, weight-based boolean flags (`is_weight_based`), and published status.
+- **`product_variants`**: Multi-variant packaging (e.g. 500g, 1kg, 5kg), benchmark MRP, and barcodes.
+- **`product_images`**: High-resolution gallery images with primary flags.
+- **`product_attributes`**: Structured bilingual attributes (e.g. Dietary Preference: 100% Vegetarian / ଶାକାହାରୀ).
+- **`store_products`**: Independent supermarket listings with custom store selling price, MRP, auto-calculated discount %, stock status (`in_stock`, `low_stock`, `out_of_stock`), availability, and visibility.
+
+### 2. Supermarket Pricing Engine & Isolation
+- **Strict Tenant Price Isolation**: Global catalogue products do not enforce uniform pricing across supermarkets. For example, Aashirvaad Atta 1kg is sold at ₹58.00 at *Utkal Fresh Mart* (Bhubaneswar) and ₹60.00 at *Kalinga Mega Bazaar* (Cuttack).
+- **Strict Selling Price Rule**: `selling_price <= mrp` is enforced with HTTP 422 validation.
+- **Bilingual Odia Search**: Product discovery queries simultaneously search against English and Odia scripts (e.g. "Atta" and "ଅଟା").
 
 ---
 

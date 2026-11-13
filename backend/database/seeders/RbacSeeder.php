@@ -78,7 +78,7 @@ class RbacSeeder extends Seeder
                 'display_name' => 'Operations Admin',
                 'scope' => 'platform',
                 'description' => 'Oversees supermarket verifications, store onboarding, and platform catalogs',
-                'permissions' => ['supermarkets.create', 'supermarkets.verify', 'supermarkets.manage', 'audit_logs.view', 'catalog.view', 'orders.view'],
+                'permissions' => ['supermarkets.create', 'supermarkets.verify', 'supermarkets.manage', 'audit_logs.view', 'catalog.view', 'catalog.create', 'catalog.update', 'orders.view'],
             ],
             [
                 'name' => 'finance_admin',
