@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (96 tests, 570 assertions):
+# Run backend PHPUnit / Pest tests (104 tests, 630 assertions):
 cd backend
 php artisan test
 
@@ -133,6 +133,8 @@ pnpm test
 # Build all 5 frontend apps + shared packages:
 pnpm build
 ```
+
+---
 
 ---
 
@@ -259,6 +261,25 @@ pnpm build
 - **Realistic Dynamic ETA Engine (`EtaEstimationService`)**: Computes honest fulfillment ETAs combining store preparation, rider dispatch, road transit, and doorstep handovers — strictly preventing artificial 20-minute claims.
 - **Privacy-First Geolocation Tracking**: Explicit user permission, sensible 20-second tracking intervals, active only during in-progress orders.
 - **Comprehensive Documentation**: Complete specifications available in [`docs/DELIVERY_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/DELIVERY_MANAGEMENT.md).
+
+---
+
+## 💰 Phase 10 Commissions & Financial Management
+
+### 1. Database Architecture & New Tables
+- **`commission_rules`**: Configurable commission rules by store, category, and product with percentage, fixed, or hybrid fee structures, priority weighting, and validity date ranges.
+- **`store_settlements`**: Merchant settlement batches tracking GMV, product sales, commission amounts, 18% GST, adjustments, subscription/ad deductions, and final net payable balance.
+- **`settlement_items`**: Order-level settlement line items capturing exact commission rule snapshot, base amounts, and GST.
+- **`payout_transactions`**: Bank payout records tracking transfer mode (IMPS/NEFT/UPI/RTGS), gateway reference, bank UTR reference, and payment confirmation status.
+- **`financial_ledger`**: Immutable double-entry general ledger recording balanced debit and credit movements across platform assets, liabilities, equity, revenues, and expenses.
+- **`financial_accounts`**: Standard 13-account Chart of Accounts covering Escrow, Bank, Receivables, Payables, Revenue streams, and gateway expenses.
+
+### 2. Core Architectural Components
+- **Hierarchical Commission Engine (`CommissionEngine`)**: Deterministic 5-level rule resolution (`Product Rule > Category Rule > Store Rule > Store Default > Platform Default 8%`) with 18% statutory GST calculation and immutable rule auditing.
+- **Multi-Channel Revenue Streams**: Native tracking for 5 distinct revenue sources: Store commissions, Delivery charges, Store subscriptions, Sponsored placements, and Promotional campaigns.
+- **Immutable Double-Entry Ledger (`FinancialLedgerService`)**: Enforces strict write-once accounting rules at the model layer (`updating` and `deleting` throw `LogicException`), balanced debits/credits invariant ($\sum D = \sum C$), and verified Trial Balance auditing.
+- **Audited Settlement Workflow (`SettlementService`)**: Automated periodic batch generation, net payable reconciliation, finance approval, and verified payout dispatch via sandbox/production adapters (`PayoutAdapterInterface`).
+- **Comprehensive Documentation**: Complete specifications available in [`docs/COMMISSIONS_AND_FINANCIAL_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/COMMISSIONS_AND_FINANCIAL_MANAGEMENT.md).
 
 ---
 

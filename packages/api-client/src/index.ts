@@ -42,6 +42,12 @@ import type {
   RiderDocument,
   DeliveryAssignment,
   EtaEstimate,
+  CommissionRule,
+  StoreSettlement,
+  PayoutTransaction,
+  FinancialLedgerEntry,
+  FinancialAccount,
+  FinanceDashboardMetrics,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -1203,6 +1209,109 @@ export class OdiaMartApiClient {
         method: 'POST',
         body: JSON.stringify(params),
       }),
+  };
+
+  // Phase 10: Commissions & Financial Management
+  finance = {
+    getCommissionRules: (params?: { store_id?: number; category_id?: number; is_active?: boolean }) => {
+      const query = new URLSearchParams();
+      if (params?.store_id) query.append('store_id', params.store_id.toString());
+      if (params?.category_id) query.append('category_id', params.category_id.toString());
+      if (params?.is_active !== undefined) query.append('is_active', String(params.is_active));
+      return this.request<{ success: boolean; data: { data: CommissionRule[]; total: number } }>(
+        `/finance/commission-rules?${query.toString()}`
+      );
+    },
+
+    createCommissionRule: (data: Partial<CommissionRule>) =>
+      this.request<{ success: boolean; message: string; data: CommissionRule }>('/finance/commission-rules', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateCommissionRule: (id: number, data: Partial<CommissionRule>) =>
+      this.request<{ success: boolean; message: string; data: CommissionRule }>(`/finance/commission-rules/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteCommissionRule: (id: number) =>
+      this.request<{ success: boolean; message: string }>(`/finance/commission-rules/${id}`, {
+        method: 'DELETE',
+      }),
+
+    getSettlements: (params?: { store_id?: number; status?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.store_id) query.append('store_id', params.store_id.toString());
+      if (params?.status) query.append('status', params.status);
+      return this.request<{ success: boolean; data: { data: StoreSettlement[]; total: number } }>(
+        `/finance/settlements?${query.toString()}`
+      );
+    },
+
+    getSettlement: (id: number) =>
+      this.request<{ success: boolean; data: StoreSettlement }>(`/finance/settlements/${id}`),
+
+    generateSettlement: (data: {
+      store_id: number;
+      period_start: string;
+      period_end: string;
+      subscription_deduction?: number;
+      sponsored_deduction?: number;
+      promotional_deduction?: number;
+      adjustments?: number;
+    }) =>
+      this.request<{ success: boolean; message: string; data: StoreSettlement }>('/finance/settlements/generate', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    approveSettlement: (id: number) =>
+      this.request<{ success: boolean; message: string; data: StoreSettlement }>(`/finance/settlements/${id}/approve`, {
+        method: 'POST',
+      }),
+
+    initiatePayout: (id: number) =>
+      this.request<{ success: boolean; message: string; data: PayoutTransaction }>(`/finance/settlements/${id}/payout`, {
+        method: 'POST',
+      }),
+
+    getPayouts: () =>
+      this.request<{ success: boolean; data: { data: PayoutTransaction[]; total: number } }>('/finance/payouts'),
+
+    getLedger: (params?: { source_event?: string; transaction_reference?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.source_event) query.append('source_event', params.source_event);
+      if (params?.transaction_reference) query.append('transaction_reference', params.transaction_reference);
+      return this.request<{ success: boolean; data: { data: FinancialLedgerEntry[]; total: number } }>(
+        `/finance/ledger?${query.toString()}`
+      );
+    },
+
+    getAccounts: () =>
+      this.request<{ success: boolean; data: FinancialAccount[] }>('/finance/accounts'),
+
+    reverseLedgerEntry: (id: number, reason: string) =>
+      this.request<{ success: boolean; message: string; data: FinancialLedgerEntry }>(`/finance/ledger/${id}/reverse`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+
+    verifyTrialBalance: () =>
+      this.request<{
+        success: boolean;
+        data: {
+          is_balanced: boolean;
+          total_entries: number;
+          total_debits: number;
+          total_credits: number;
+          difference: number;
+          checked_at: string;
+        };
+      }>('/finance/ledger/verify-balance'),
+
+    getDashboard: () =>
+      this.request<{ success: boolean; data: FinanceDashboardMetrics }>('/finance/dashboard'),
   };
 }
 

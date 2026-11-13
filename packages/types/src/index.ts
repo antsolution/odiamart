@@ -1425,6 +1425,195 @@ export interface EtaEstimate {
   };
 }
 
+// ==========================================
+// Phase 10: Commissions & Financial Management Types
+// ==========================================
+
+export type FinancialAccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+
+export interface FinancialAccount {
+  id: number;
+  account_code: string;
+  account_name: string;
+  account_type: FinancialAccountType;
+  entity_type: 'platform' | 'store' | 'rider' | 'customer';
+  entity_id?: number | null;
+  currency: string;
+  current_balance: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type CommissionRateType = 'percentage' | 'fixed' | 'hybrid';
+
+export interface CommissionRule {
+  id: number;
+  name: string;
+  store_id?: number | null;
+  category_id?: number | null;
+  product_id?: number | null;
+  rate_type: CommissionRateType;
+  commission_percentage: number;
+  fixed_commission_amount: number;
+  min_commission_amount?: number | null;
+  max_commission_amount?: number | null;
+  priority: number;
+  effective_from: string;
+  effective_to?: string | null;
+  is_active: boolean;
+  store?: Store | null;
+  category?: Category | null;
+  product?: Product | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type SettlementStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'processing'
+  | 'settled'
+  | 'partially_settled'
+  | 'cancelled'
+  | 'disputed';
+
+export interface SettlementItem {
+  id: number;
+  store_settlement_id: number;
+  order_id?: number | null;
+  refund_id?: number | null;
+  commission_rule_id?: number | null;
+  item_type:
+    | 'order_sales'
+    | 'refund_reversal'
+    | 'commission_deduction'
+    | 'commission_gst'
+    | 'packaging_retention'
+    | 'delivery_share'
+    | 'subscription_fee'
+    | 'sponsored_placement'
+    | 'promotional_charge'
+    | 'manual_adjustment';
+  gross_amount: number;
+  commission_amount: number;
+  commission_gst: number;
+  net_amount: number;
+  description: string;
+  applied_rule_snapshot?: any;
+  order?: Order | null;
+  commission_rule?: CommissionRule | null;
+  created_at?: string;
+}
+
+export interface StoreSettlement {
+  id: number;
+  settlement_number: string;
+  store_id: number;
+  period_start: string;
+  period_end: string;
+  status: SettlementStatus;
+  currency: string;
+  orders_count: number;
+  gross_order_value: number;
+  eligible_product_sales: number;
+  store_discount_share: number;
+  platform_discount_share: number;
+  commission_total: number;
+  commission_gst: number;
+  delivery_fee_allocation: number;
+  packaging_fee_total: number;
+  refunds_total: number;
+  adjustments_total: number;
+  subscription_deduction: number;
+  sponsored_deduction: number;
+  promotional_deduction: number;
+  net_payable_amount: number;
+  paid_amount: number;
+  remaining_balance: number;
+  approved_by?: number | null;
+  approved_at?: string | null;
+  settled_at?: string | null;
+  notes?: string | null;
+  store?: Store | null;
+  approved_by_user?: User | null;
+  items?: SettlementItem[];
+  payouts?: PayoutTransaction[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type PayoutStatus = 'pending' | 'initiated' | 'in_transit' | 'completed' | 'failed' | 'reversed';
+
+export interface PayoutTransaction {
+  id: number;
+  payout_number: string;
+  store_settlement_id?: number | null;
+  beneficiary_type: 'store' | 'rider';
+  beneficiary_id: number;
+  beneficiary_name: string;
+  bank_account_name: string;
+  bank_account_number: string;
+  bank_ifsc: string;
+  bank_name?: string | null;
+  payout_method: 'neft' | 'rtgs' | 'imps' | 'upi' | 'internal_test_transfer';
+  amount: number;
+  currency: string;
+  status: PayoutStatus;
+  gateway_payout_id?: string | null;
+  gateway_reference?: string | null;
+  failure_reason?: string | null;
+  initiated_by?: number | null;
+  initiated_at?: string | null;
+  completed_at?: string | null;
+  raw_response?: any;
+  settlement?: StoreSettlement | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface FinancialLedgerEntry {
+  id: number;
+  entry_number: string;
+  transaction_reference: string;
+  source_event: string;
+  debit_account_id: number;
+  credit_account_id: number;
+  amount: number;
+  currency: string;
+  description: string;
+  is_reversal: boolean;
+  reversed_entry_id?: number | null;
+  recorded_by?: number | null;
+  created_at: string;
+  debit_account?: FinancialAccount;
+  credit_account?: FinancialAccount;
+  reversed_entry?: FinancialLedgerEntry | null;
+}
+
+export interface FinanceDashboardMetrics {
+  total_gmv: number;
+  total_revenue: number;
+  revenue_sources: {
+    store_commissions: number;
+    delivery_charges: number;
+    store_subscriptions: number;
+    sponsored_placements: number;
+    promotional_charges: number;
+  };
+  pending_payouts: number;
+  total_settled: number;
+  total_refunds: number;
+  store_sales: Array<{
+    id: number;
+    name: string;
+    orders_count: number;
+    total_sales: number;
+    commission_rate: number;
+  }>;
+}
+
 
 
 

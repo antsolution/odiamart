@@ -1,7 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
-import type { Brand, Category, Product, ProductVariant, Store, StoreDocument, StoreMetrics, User } from '@odiamart/types';
+import type {
+  Brand,
+  Category,
+  Product,
+  ProductVariant,
+  Store,
+  StoreDocument,
+  StoreMetrics,
+  User,
+  CommissionRule,
+  StoreSettlement,
+  PayoutTransaction,
+  FinancialLedgerEntry,
+  FinanceDashboardMetrics,
+} from '@odiamart/types';
 
 export default function AdminApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -116,6 +130,66 @@ export default function AdminApp() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passLoading, setPassLoading] = useState(false);
+
+  // Phase 10: Commissions, Settlements & Finance State
+  const [financeSubTab, setFinanceSubTab] = useState<'overview' | 'settlements' | 'rules' | 'ledger'>('overview');
+  const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboardMetrics | null>(null);
+  const [settlements, setSettlements] = useState<StoreSettlement[]>([]);
+  const [commissionRules, setCommissionRules] = useState<CommissionRule[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<FinancialLedgerEntry[]>([]);
+  const [payouts, setPayouts] = useState<PayoutTransaction[]>([]);
+  const [trialBalanceAudit, setTrialBalanceAudit] = useState<any | null>(null);
+  const [financeLoading, setFinanceLoading] = useState(false);
+
+  // Settlement Generation Modal
+  const [showGenerateSettlementModal, setShowGenerateSettlementModal] = useState(false);
+  const [settlementForm, setSettlementForm] = useState({
+    store_id: 1,
+    period_start: new Date(Date.now() - 7 * 86400000).toISOString().split('T')[0],
+    period_end: new Date().toISOString().split('T')[0],
+    subscription_deduction: 0,
+    sponsored_deduction: 0,
+    promotional_deduction: 0,
+    adjustments: 0,
+  });
+
+  // Commission Rule Modal
+  const [showAddRuleModal, setShowAddRuleModal] = useState(false);
+  const [newRuleForm, setNewRuleForm] = useState({
+    name: '',
+    store_id: undefined as number | undefined,
+    category_id: undefined as number | undefined,
+    product_id: undefined as number | undefined,
+    rate_type: 'percentage' as 'percentage' | 'fixed' | 'hybrid',
+    commission_percentage: 8.0,
+    fixed_commission_amount: 0,
+    priority: 10,
+  });
+
+  const loadFinanceData = async () => {
+    setFinanceLoading(true);
+    try {
+      const [dashRes, settlRes, rulesRes, ledgerRes, auditRes, payoutsRes] = await Promise.all([
+        apiClient.finance.getDashboard(),
+        apiClient.finance.getSettlements(),
+        apiClient.finance.getCommissionRules(),
+        apiClient.finance.getLedger(),
+        apiClient.finance.verifyTrialBalance(),
+        apiClient.finance.getPayouts(),
+      ]);
+
+      if (dashRes.success) setFinanceDashboard(dashRes.data);
+      if (settlRes.success) setSettlements(settlRes.data.data || []);
+      if (rulesRes.success) setCommissionRules(rulesRes.data.data || []);
+      if (ledgerRes.success) setLedgerEntries(ledgerRes.data.data || []);
+      if (auditRes.success) setTrialBalanceAudit(auditRes.data);
+      if (payoutsRes.success) setPayouts(payoutsRes.data.data || []);
+    } catch (e) {
+      console.error('Failed to load finance data', e);
+    } finally {
+      setFinanceLoading(false);
+    }
+  };
 
   useEffect(() => {
     const savedToken = localStorage.getItem('odiamart_token');
@@ -1328,59 +1402,694 @@ export default function AdminApp() {
           </div>
         )}
 
-        {/* Commissions Tab */}
+        {/* Commissions & Finance Tab (Phase 10) */}
         {activeTab === 'commissions' && hasCommissionPerm && (
-          <Card>
-            <h3 className="font-bold text-base text-[#252B29] mb-4">Supermarket Commission & Payout Configuration</h3>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead>
-                  <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase">
-                    <th className="py-3 px-4">Supermarket</th>
-                    <th className="py-3 px-4">Settlement Bank</th>
-                    <th className="py-3 px-4">Current Commission</th>
-                    <th className="py-3 px-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {stores.map((store) => (
-                    <tr key={store.id}>
-                      <td className="py-3 px-4 font-bold text-[#252B29]">{store.name}</td>
-                      <td className="py-3 px-4 text-xs">
-                        <div className="font-medium text-gray-800">{store.bank_name || 'SBI'} ({store.bank_ifsc || 'SBIN0001234'})</div>
-                        <div className="text-gray-500 font-mono">A/C: {store.bank_account_number || '••••••••'}</div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-base font-bold text-[#14533D]">
-                        {store.commission_rate}%
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const newRate = prompt(`Enter new commission rate % for ${store.name}:`, String(store.commission_rate));
-                            if (newRate) {
-                              fetch(`http://localhost:8000/api/v1/admin/commissions/${store.uuid}`, {
-                                method: 'PATCH',
-                                headers: {
-                                  'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${apiClient.getToken()}`,
-                                },
-                                body: JSON.stringify({ commission_rate: parseFloat(newRate) }),
-                              }).then(() => loadStores());
-                            }
-                          }}
-                        >
-                          Update Commission
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="space-y-6">
+            {/* Finance Sub-navigation */}
+            <div className="flex flex-wrap items-center justify-between border-b border-gray-200 pb-3 gap-3">
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => {
+                    setFinanceSubTab('overview');
+                    loadFinanceData();
+                  }}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    financeSubTab === 'overview'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  📊 Finance Overview & GMV
+                </button>
+                <button
+                  onClick={() => {
+                    setFinanceSubTab('settlements');
+                    loadFinanceData();
+                  }}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    financeSubTab === 'settlements'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  🏦 Store Settlements & Payouts ({settlements.length})
+                </button>
+                <button
+                  onClick={() => {
+                    setFinanceSubTab('rules');
+                    loadFinanceData();
+                  }}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    financeSubTab === 'rules'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  ⚙️ Commission Rules ({commissionRules.length})
+                </button>
+                <button
+                  onClick={() => {
+                    setFinanceSubTab('ledger');
+                    loadFinanceData();
+                  }}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                    financeSubTab === 'ledger'
+                      ? 'bg-[#14533D] text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }`}
+                >
+                  📖 Double-Entry Ledger ({ledgerEntries.length})
+                </button>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                {financeSubTab === 'settlements' && (
+                  <Button size="sm" onClick={() => setShowGenerateSettlementModal(true)}>
+                    + Generate Settlement Batch
+                  </Button>
+                )}
+                {financeSubTab === 'rules' && (
+                  <Button size="sm" onClick={() => setShowAddRuleModal(true)}>
+                    + Add Commission Rule
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={loadFinanceData} disabled={financeLoading}>
+                  {financeLoading ? 'Refreshing...' : '🔄 Refresh'}
+                </Button>
+              </div>
             </div>
-          </Card>
+
+            {/* SUB-TAB 1: FINANCE OVERVIEW & REVENUE STREAMS */}
+            {financeSubTab === 'overview' && (
+              <div className="space-y-6">
+                {/* High-Level KPI Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                  <Card className="bg-gradient-to-br from-emerald-50 to-white border-emerald-200">
+                    <span className="text-xs font-semibold text-emerald-800 uppercase">Total Marketplace GMV</span>
+                    <div className="text-2xl font-black text-[#14533D] mt-1">
+                      ₹{financeDashboard?.total_gmv?.toLocaleString('en-IN') || '0.00'}
+                    </div>
+                    <span className="text-xs text-gray-500 mt-1 block">Customer order volume</span>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-amber-50 to-white border-amber-200">
+                    <span className="text-xs font-semibold text-amber-800 uppercase">Marketplace Revenue</span>
+                    <div className="text-2xl font-black text-amber-700 mt-1">
+                      ₹{financeDashboard?.total_revenue?.toLocaleString('en-IN') || '0.00'}
+                    </div>
+                    <span className="text-xs text-gray-500 mt-1 block">Platform earnings</span>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-blue-50 to-white border-blue-200">
+                    <span className="text-xs font-semibold text-blue-800 uppercase">Pending Payouts</span>
+                    <div className="text-2xl font-black text-blue-700 mt-1">
+                      ₹{financeDashboard?.pending_payouts?.toLocaleString('en-IN') || '0.00'}
+                    </div>
+                    <span className="text-xs text-gray-500 mt-1 block">Approved awaiting dispatch</span>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-purple-50 to-white border-purple-200">
+                    <span className="text-xs font-semibold text-purple-800 uppercase">Settled to Stores</span>
+                    <div className="text-2xl font-black text-purple-700 mt-1">
+                      ₹{financeDashboard?.total_settled?.toLocaleString('en-IN') || '0.00'}
+                    </div>
+                    <span className="text-xs text-gray-500 mt-1 block">Paid to merchant accounts</span>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-rose-50 to-white border-rose-200">
+                    <span className="text-xs font-semibold text-rose-800 uppercase">Customer Refunds</span>
+                    <div className="text-2xl font-black text-rose-700 mt-1">
+                      ₹{financeDashboard?.total_refunds?.toLocaleString('en-IN') || '0.00'}
+                    </div>
+                    <span className="text-xs text-gray-500 mt-1 block">Deducted from stores</span>
+                  </Card>
+                </div>
+
+                {/* Revenue Streams Breakdown */}
+                <Card>
+                  <h3 className="font-bold text-sm text-[#252B29] mb-4">Marketplace Revenue Sources Breakdown</h3>
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 block">1. Store Commissions</span>
+                      <span className="font-black text-base text-[#14533D] mt-0.5 block">
+                        ₹{financeDashboard?.revenue_sources?.store_commissions?.toFixed(2) || '0.00'}
+                      </span>
+                    </div>
+                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 block">2. Delivery Charges</span>
+                      <span className="font-black text-base text-gray-800 mt-0.5 block">
+                        ₹{financeDashboard?.revenue_sources?.delivery_charges?.toFixed(2) || '0.00'}
+                      </span>
+                    </div>
+                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 block">3. Store Subscriptions</span>
+                      <span className="font-black text-base text-gray-800 mt-0.5 block">
+                        ₹{financeDashboard?.revenue_sources?.store_subscriptions?.toFixed(2) || '0.00'}
+                      </span>
+                    </div>
+                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 block">4. Sponsored Placement Ads</span>
+                      <span className="font-black text-base text-gray-800 mt-0.5 block">
+                        ₹{financeDashboard?.revenue_sources?.sponsored_placements?.toFixed(2) || '0.00'}
+                      </span>
+                    </div>
+                    <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 block">5. Promotional Charges</span>
+                      <span className="font-black text-base text-gray-800 mt-0.5 block">
+                        ₹{financeDashboard?.revenue_sources?.promotional_charges?.toFixed(2) || '0.00'}
+                      </span>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Supermarket Sales & Default Commission Rates */}
+                <Card>
+                  <h3 className="font-bold text-sm text-[#252B29] mb-4">Supermarket Sales & Commission Rates</h3>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-sm">
+                      <thead>
+                        <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase">
+                          <th className="py-3 px-4">Supermarket</th>
+                          <th className="py-3 px-4">Total Orders</th>
+                          <th className="py-3 px-4">Gross Sales (GMV)</th>
+                          <th className="py-3 px-4">Default Commission</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {stores.map((s) => (
+                          <tr key={s.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-4 font-bold text-[#252B29]">{s.name}</td>
+                            <td className="py-3 px-4 text-gray-600 font-mono">
+                              {financeDashboard?.store_sales?.find((x) => x.id === s.id)?.orders_count || 0}
+                            </td>
+                            <td className="py-3 px-4 font-bold text-emerald-800 font-mono">
+                              ₹{(financeDashboard?.store_sales?.find((x) => x.id === s.id)?.total_sales || 0).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4 font-mono font-bold text-[#14533D]">
+                              {s.commission_rate}%
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSettlementForm((prev) => ({ ...prev, store_id: s.id }));
+                                  setShowGenerateSettlementModal(true);
+                                }}
+                              >
+                                Settle Store
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* SUB-TAB 2: STORE SETTLEMENTS & PAYOUTS */}
+            {financeSubTab === 'settlements' && (
+              <Card>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-bold text-sm text-[#252B29]">Store Settlement Batches</h3>
+                  <Button size="sm" onClick={() => setShowGenerateSettlementModal(true)}>
+                    + Generate New Batch
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase font-mono">
+                        <th className="py-3 px-3">Batch #</th>
+                        <th className="py-3 px-3">Store</th>
+                        <th className="py-3 px-3">Period</th>
+                        <th className="py-3 px-3">Orders</th>
+                        <th className="py-3 px-3">Gross Sales</th>
+                        <th className="py-3 px-3">Commission (Inc. GST)</th>
+                        <th className="py-3 px-3 font-bold text-emerald-800">Net Payable</th>
+                        <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-xs">
+                      {settlements.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="py-8 text-center text-gray-500">
+                            No store settlement batches found. Click "Generate New Batch" to compute settlements.
+                          </td>
+                        </tr>
+                      ) : (
+                        settlements.map((settl) => (
+                          <tr key={settl.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-3 font-mono font-bold text-gray-900">{settl.settlement_number}</td>
+                            <td className="py-3 px-3 font-bold text-[#14533D]">{settl.store?.name}</td>
+                            <td className="py-3 px-3 text-gray-600">
+                              {settl.period_start} → {settl.period_end}
+                            </td>
+                            <td className="py-3 px-3 font-mono">{settl.orders_count}</td>
+                            <td className="py-3 px-3 font-mono">₹{parseFloat(String(settl.eligible_product_sales)).toFixed(2)}</td>
+                            <td className="py-3 px-3 font-mono text-rose-600">
+                              -₹{(parseFloat(String(settl.commission_total)) + parseFloat(String(settl.commission_gst))).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 font-mono font-extrabold text-emerald-700 text-sm">
+                              ₹{parseFloat(String(settl.net_payable_amount)).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3">
+                              <Badge
+                                variant={
+                                  settl.status === 'settled'
+                                    ? 'success'
+                                    : settl.status === 'approved'
+                                    ? 'default'
+                                    : 'warning'
+                                }
+                              >
+                                {settl.status.replace(/_/g, ' ')}
+                              </Badge>
+                            </td>
+                            <td className="py-3 px-3 text-right space-x-1.5">
+                              {settl.status === 'pending_approval' && (
+                                <Button
+                                  size="sm"
+                                  onClick={async () => {
+                                    if (confirm(`Approve settlement ${settl.settlement_number} for ₹${settl.net_payable_amount}?`)) {
+                                      await apiClient.finance.approveSettlement(settl.id);
+                                      loadFinanceData();
+                                    }
+                                  }}
+                                >
+                                  Approve
+                                </Button>
+                              )}
+                              {settl.status === 'approved' && (
+                                <Button
+                                  size="sm"
+                                  className="bg-emerald-600 hover:bg-emerald-500"
+                                  onClick={async () => {
+                                    if (confirm(`Execute payout transfer of ₹${settl.net_payable_amount} to ${settl.store?.name}?`)) {
+                                      await apiClient.finance.initiatePayout(settl.id);
+                                      loadFinanceData();
+                                    }
+                                  }}
+                                >
+                                  Initiate Payout
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* SUB-TAB 3: COMMISSION RULES HIERARCHY */}
+            {financeSubTab === 'rules' && (
+              <Card>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Configurable Commission Rules Hierarchy</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Hierarchy: Product Rule &gt; Category Rule &gt; Store Rule &gt; Store Default Rate
+                    </p>
+                  </div>
+                  <Button size="sm" onClick={() => setShowAddRuleModal(true)}>
+                    + Add Rule
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase font-mono">
+                        <th className="py-3 px-4">Priority</th>
+                        <th className="py-3 px-4">Rule Name</th>
+                        <th className="py-3 px-4">Scope</th>
+                        <th className="py-3 px-4">Type</th>
+                        <th className="py-3 px-4">Rate / Amount</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 text-xs">
+                      {commissionRules.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-500">
+                            No custom commission rules configured yet. Default store commission rates apply.
+                          </td>
+                        </tr>
+                      ) : (
+                        commissionRules.map((r) => (
+                          <tr key={r.id} className="hover:bg-gray-50">
+                            <td className="py-3 px-4 font-mono font-bold text-gray-700">P{r.priority}</td>
+                            <td className="py-3 px-4 font-bold text-gray-900">{r.name}</td>
+                            <td className="py-3 px-4 text-gray-600">
+                              {r.product ? (
+                                <span className="bg-blue-50 text-blue-800 px-2 py-0.5 rounded font-medium">
+                                  Product: {r.product.name}
+                                </span>
+                              ) : r.category ? (
+                                <span className="bg-purple-50 text-purple-800 px-2 py-0.5 rounded font-medium">
+                                  Category: {r.category.name}
+                                </span>
+                              ) : r.store ? (
+                                <span className="bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-medium">
+                                  Store: {r.store.name}
+                                </span>
+                              ) : (
+                                <span className="text-gray-500">Platform Global</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 capitalize">{r.rate_type}</td>
+                            <td className="py-3 px-4 font-mono font-bold text-[#14533D]">
+                              {r.rate_type === 'percentage'
+                                ? `${r.commission_percentage}%`
+                                : r.rate_type === 'fixed'
+                                ? `₹${r.fixed_commission_amount}`
+                                : `${r.commission_percentage}% + ₹${r.fixed_commission_amount}`}
+                            </td>
+                            <td className="py-3 px-4">
+                              <Badge variant={r.is_active ? 'success' : 'default'}>
+                                {r.is_active ? 'Active' : 'Inactive'}
+                              </Badge>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                onClick={async () => {
+                                  if (confirm(`Deactivate rule "${r.name}"?`)) {
+                                    await apiClient.finance.deleteCommissionRule(r.id);
+                                    loadFinanceData();
+                                  }
+                                }}
+                                className="text-rose-600 hover:text-rose-800 font-bold text-xs"
+                              >
+                                Deactivate
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* SUB-TAB 4: IMMUTABLE FINANCIAL LEDGER */}
+            {financeSubTab === 'ledger' && (
+              <div className="space-y-4">
+                {/* Trial Balance Audit Banner */}
+                <div
+                  className={`p-4 rounded-xl border flex items-center justify-between text-xs ${
+                    trialBalanceAudit?.is_balanced
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2 font-medium">
+                    <span className="text-base">{trialBalanceAudit?.is_balanced ? '⚖️' : '⚠️'}</span>
+                    <span>
+                      {trialBalanceAudit?.is_balanced
+                        ? `Trial Balance Verified: Total Debits (₹${trialBalanceAudit?.total_debits?.toFixed(2)}) == Total Credits (₹${trialBalanceAudit?.total_credits?.toFixed(2)}). Variance: ₹0.00.`
+                        : `Trial Balance Discrepancy! Variance: ₹${trialBalanceAudit?.difference?.toFixed(2)}.`}
+                    </span>
+                  </div>
+                  <span className="font-mono text-gray-500">
+                    {trialBalanceAudit?.total_entries || 0} Immutable Entries
+                  </span>
+                </div>
+
+                <Card>
+                  <h3 className="font-bold text-sm text-[#252B29] mb-4">Double-Entry Financial General Ledger</h3>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-sm">
+                      <thead>
+                        <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase font-mono">
+                          <th className="py-3 px-3">Entry #</th>
+                          <th className="py-3 px-3">Source Event</th>
+                          <th className="py-3 px-3">Tx Ref</th>
+                          <th className="py-3 px-3">Debit Account</th>
+                          <th className="py-3 px-3">Credit Account</th>
+                          <th className="py-3 px-3 font-bold text-gray-900">Amount</th>
+                          <th className="py-3 px-3">Description</th>
+                          <th className="py-3 px-3">Date</th>
+                          <th className="py-3 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 text-xs font-mono">
+                        {ledgerEntries.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="py-8 text-center text-gray-500">
+                              No financial ledger transactions recorded yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          ledgerEntries.map((e) => (
+                            <tr key={e.id} className={e.is_reversal ? 'bg-amber-50/50' : 'hover:bg-gray-50'}>
+                              <td className="py-2.5 px-3 font-bold text-gray-800">{e.entry_number}</td>
+                              <td className="py-2.5 px-3">
+                                <span className="bg-gray-100 px-2 py-0.5 rounded text-gray-700 font-sans text-xs">
+                                  {e.source_event}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 text-gray-600 truncate max-w-[120px]">{e.transaction_reference}</td>
+                              <td className="py-2.5 px-3 text-blue-700 font-bold">{e.debit_account?.account_code}</td>
+                              <td className="py-2.5 px-3 text-emerald-700 font-bold">{e.credit_account?.account_code}</td>
+                              <td className="py-2.5 px-3 font-extrabold text-gray-900">₹{parseFloat(String(e.amount)).toFixed(2)}</td>
+                              <td className="py-2.5 px-3 text-gray-600 font-sans max-w-xs truncate">{e.description}</td>
+                              <td className="py-2.5 px-3 text-gray-500">{new Date(e.created_at).toLocaleDateString()}</td>
+                              <td className="py-2.5 px-3 text-right font-sans">
+                                {!e.is_reversal && (
+                                  <button
+                                    onClick={async () => {
+                                      const reason = prompt(`Enter reason for reversing journal entry ${e.entry_number}:`);
+                                      if (reason) {
+                                        await apiClient.finance.reverseLedgerEntry(e.id, reason);
+                                        loadFinanceData();
+                                      }
+                                    }}
+                                    className="text-amber-700 hover:text-amber-900 font-bold text-xs"
+                                  >
+                                    Reverse
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            )}
+          </div>
         )}
+
+        {/* Modal: Generate Settlement Batch */}
+        <Modal
+          isOpen={showGenerateSettlementModal}
+          onClose={() => setShowGenerateSettlementModal(false)}
+          title="Generate Store Settlement Batch"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiClient.finance.generateSettlement(settlementForm);
+                setShowGenerateSettlementModal(false);
+                loadFinanceData();
+                alert('Settlement batch generated successfully.');
+              } catch (err: any) {
+                alert(err.message || 'Failed to generate settlement batch.');
+              }
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-gray-700 mb-1">Select Supermarket</label>
+              <select
+                value={settlementForm.store_id}
+                onChange={(e) => setSettlementForm({ ...settlementForm, store_id: Number(e.target.value) })}
+                className="w-full border rounded-lg p-2 bg-white"
+              >
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.town || 'Bhubaneswar'})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Period Start</label>
+                <Input
+                  type="date"
+                  value={settlementForm.period_start}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, period_start: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Period End</label>
+                <Input
+                  type="date"
+                  value={settlementForm.period_end}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, period_end: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Monthly Subscription (₹)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={settlementForm.subscription_deduction}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, subscription_deduction: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Sponsored Ads Fee (₹)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={settlementForm.sponsored_deduction}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, sponsored_deduction: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Promotional Fee (₹)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={settlementForm.promotional_deduction}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, promotional_deduction: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Adjustment (±₹)</label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={settlementForm.adjustments}
+                  onChange={(e) => setSettlementForm({ ...settlementForm, adjustments: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-2 pt-3 border-t">
+              <Button type="button" variant="outline" onClick={() => setShowGenerateSettlementModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Compute & Generate</Button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* Modal: Add Commission Rule */}
+        <Modal
+          isOpen={showAddRuleModal}
+          onClose={() => setShowAddRuleModal(false)}
+          title="Add Marketplace Commission Rule"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiClient.finance.createCommissionRule(newRuleForm);
+                setShowAddRuleModal(false);
+                loadFinanceData();
+                alert('Commission rule created successfully.');
+              } catch (err: any) {
+                alert(err.message || 'Failed to create commission rule.');
+              }
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-gray-700 mb-1">Rule Name</label>
+              <Input
+                type="text"
+                placeholder="e.g. Fresh Veggies Category Special"
+                value={newRuleForm.name}
+                onChange={(e) => setNewRuleForm({ ...newRuleForm, name: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Rate Type</label>
+                <select
+                  value={newRuleForm.rate_type}
+                  onChange={(e) => setNewRuleForm({ ...newRuleForm, rate_type: e.target.value as any })}
+                  className="w-full border rounded-lg p-2 bg-white"
+                >
+                  <option value="percentage">Percentage (%)</option>
+                  <option value="fixed">Fixed Amount (₹)</option>
+                  <option value="hybrid">Hybrid (% + Fixed)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Priority (Higher wins)</label>
+                <Input
+                  type="number"
+                  value={newRuleForm.priority}
+                  onChange={(e) => setNewRuleForm({ ...newRuleForm, priority: Number(e.target.value) })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Commission %</label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={newRuleForm.commission_percentage}
+                  onChange={(e) => setNewRuleForm({ ...newRuleForm, commission_percentage: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Fixed Fee (₹)</label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={newRuleForm.fixed_commission_amount}
+                  onChange={(e) => setNewRuleForm({ ...newRuleForm, fixed_commission_amount: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-2 pt-3 border-t">
+              <Button type="button" variant="outline" onClick={() => setShowAddRuleModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save Commission Rule</Button>
+            </div>
+          </form>
+        </Modal>
 
         {/* Audit Tab */}
         {activeTab === 'audit' && hasAuditPerm && (

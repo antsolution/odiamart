@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketC
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CustomerMarketplaceController;
 use App\Http\Controllers\Api\V1\Delivery\DeliveryManagementController;
+use App\Http\Controllers\Api\V1\Finance\FinanceManagementController;
 use App\Http\Controllers\Api\V1\Order\OrderManagementController;
 use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
@@ -447,5 +448,33 @@ Route::prefix('v1')->group(function () {
         Route::post('/auto-assign/{orderNumber}', [DeliveryManagementController::class, 'autoAssign']);
         Route::get('/monitor', [DeliveryManagementController::class, 'getDispatchMonitor']);
         Route::post('/eta', [DeliveryManagementController::class, 'calculateEta']);
+    });
+
+    // ==========================================
+    // Phase 10: Commissions & Financial Management
+    // ==========================================
+    Route::prefix('finance')->middleware(['auth:sanctum'])->group(function () {
+        // Commission Rules
+        Route::get('/commission-rules', [FinanceManagementController::class, 'getCommissionRules']);
+        Route::post('/commission-rules', [FinanceManagementController::class, 'createCommissionRule']);
+        Route::put('/commission-rules/{id}', [FinanceManagementController::class, 'updateCommissionRule']);
+        Route::delete('/commission-rules/{id}', [FinanceManagementController::class, 'deleteCommissionRule']);
+
+        // Store Settlements & Payouts
+        Route::get('/settlements', [FinanceManagementController::class, 'getSettlements']);
+        Route::get('/settlements/{id}', [FinanceManagementController::class, 'getSettlement']);
+        Route::post('/settlements/generate', [FinanceManagementController::class, 'generateSettlement']);
+        Route::post('/settlements/{id}/approve', [FinanceManagementController::class, 'approveSettlement']);
+        Route::post('/settlements/{id}/payout', [FinanceManagementController::class, 'initiateSettlementPayout']);
+        Route::get('/payouts', [FinanceManagementController::class, 'getPayouts']);
+
+        // Financial Ledger & Chart of Accounts
+        Route::get('/ledger', [FinanceManagementController::class, 'getLedger']);
+        Route::get('/accounts', [FinanceManagementController::class, 'getAccounts']);
+        Route::post('/ledger/{id}/reverse', [FinanceManagementController::class, 'reverseLedgerEntry']);
+        Route::get('/ledger/verify-balance', [FinanceManagementController::class, 'verifyTrialBalance']);
+
+        // Finance Dashboard & Reports
+        Route::get('/dashboard', [FinanceManagementController::class, 'getDashboardMetrics']);
     });
 });
