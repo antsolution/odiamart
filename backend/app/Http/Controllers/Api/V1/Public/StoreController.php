@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Public;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Store;
 use App\Models\Supermarket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,22 +21,26 @@ class StoreController extends Controller
         $lng = $request->input('lng');
         $pincode = $request->input('pincode');
 
-        $query = Supermarket::verified()
+        // Query approved stores from stores table
+        $storeQuery = Store::approved()
             ->active()
-            ->with(['branches' => function ($q) use ($lat, $lng, $pincode) {
-                $q->active()->acceptingOrders();
+            ->with(['branches' => function ($q) use ($pincode) {
+                $q->active()->acceptingOrders()->with(['hours', 'deliveryZones.pincodes']);
                 if ($pincode) {
-                    $q->where('pincode', $pincode);
+                    $q->where(function ($sub) use ($pincode) {
+                        $sub->where('pincode', $pincode)
+                            ->orWhereHas('deliveryZones.pincodes', fn ($pz) => $pz->where('pincode', $pincode));
+                    });
                 }
             }]);
 
-        $supermarkets = $query->get()->filter(function ($store) {
+        $stores = $storeQuery->get()->filter(function ($store) {
             return $store->branches->isNotEmpty();
         })->values();
 
         // Calculate distance if lat and lng provided
         if ($lat && $lng) {
-            $supermarkets = $supermarkets->map(function ($store) use ($lat, $lng) {
+            $stores = $stores->map(function ($store) use ($lat, $lng) {
                 $nearestBranch = $store->branches->sortBy(function ($branch) use ($lat, $lng) {
                     return $this->haversineDistance($lat, $lng, $branch->latitude, $branch->longitude);
                 })->first();
@@ -48,6 +53,28 @@ class StoreController extends Controller
             })->sortBy('distance_km')->values();
         }
 
+        // If stores table has records, return them. Otherwise fallback to supermarkets table for backwards-compatibility.
+        if ($stores->isNotEmpty()) {
+            return response()->json([
+                'success' => true,
+                'data' => $stores
+            ]);
+        }
+
+        // Fallback to legacy supermarkets table
+        $query = Supermarket::verified()
+            ->active()
+            ->with(['branches' => function ($q) use ($pincode) {
+                $q->active()->acceptingOrders();
+                if ($pincode) {
+                    $q->where('pincode', $pincode);
+                }
+            }]);
+
+        $supermarkets = $query->get()->filter(function ($store) {
+            return $store->branches->isNotEmpty();
+        })->values();
+
         return response()->json([
             'success' => true,
             'data' => $supermarkets
@@ -59,6 +86,20 @@ class StoreController extends Controller
      */
     public function show(string $slug): JsonResponse
     {
+        $store = Store::approved()
+            ->active()
+            ->with(['branches' => fn ($q) => $q->active()->with(['hours', 'deliveryZones.pincodes'])])
+            ->where('slug', $slug)
+            ->orWhere('uuid', $slug)
+            ->first();
+
+        if ($store) {
+            return response()->json([
+                'success' => true,
+                'data' => $store
+            ]);
+        }
+
         $supermarket = Supermarket::verified()
             ->active()
             ->with(['branches' => fn ($q) => $q->active()])

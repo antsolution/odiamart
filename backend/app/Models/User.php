@@ -208,10 +208,22 @@ class User extends Authenticatable
         return $this->hasMany(StoreUser::class);
     }
 
+    public function storeStaff(): HasMany
+    {
+        return $this->hasMany(StoreStaff::class, 'user_id');
+    }
+
     public function supermarkets(): BelongsToMany
     {
         return $this->belongsToMany(Supermarket::class, 'store_users')
             ->withPivot('branch_id', 'store_role', 'is_primary')
+            ->withTimestamps();
+    }
+
+    public function stores(): BelongsToMany
+    {
+        return $this->belongsToMany(Store::class, 'store_staff', 'user_id', 'store_id')
+            ->withPivot('branch_id', 'store_role', 'is_primary', 'is_active')
             ->withTimestamps();
     }
 }

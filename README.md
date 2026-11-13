@@ -8,9 +8,9 @@
 
 ```
 odiamart/
-  backend/                     # Laravel 13 Modular REST API (/api/v1)
+  backend/                     # Laravel 13 Modular Monolith REST API (/api/v1)
   frontend/                    # The 5 Frontend Applications (Vite + React + TS)
-    admin/                     # OdiaMart Admin (Marketplace Administration)
+    admin/                     # OdiaMart Admin (Marketplace Administration & Supermarket Governance)
     store/                     # OdiaMart Store (Supermarket Owner & Staff Dashboard)
     pos/                       # OdiaMart POS (Point-of-Sale Billing Terminal)
     customer/                  # OdiaMart Customer (Grocery Shopping PWA)
@@ -46,11 +46,43 @@ odiamart/
 | Application | Technology | Default Local URL | Description |
 | :--- | :--- | :--- | :--- |
 | **Central REST API** | Laravel 13 / PHP 8.3 | `http://localhost:8000/api/v1` | Central REST API & Health Check |
-| **OdiaMart Admin** | React + TS + Vite | `http://localhost:5173` | Marketplace Operations & Supermarket Verification |
+| **OdiaMart Admin** | React + TS + Vite | `http://localhost:5173` | Marketplace Operations & Supermarket Governance |
 | **OdiaMart Store** | React + TS + Vite | `http://localhost:5174` | Supermarket Owner & Branch Management |
 | **OdiaMart POS** | React + Dexie.js + Vite | `http://localhost:5175` | In-store Cashier Terminal & Barcode Scanner |
 | **OdiaMart Customer** | React PWA + Vite | `http://localhost:5176` | Location-Aware Grocery Shopping (20–45 Mins SLA) |
 | **OdiaMart Delivery** | React PWA + Vite | `http://localhost:5177` | Rider Partner Console & OTP Delivery Handover |
+
+---
+
+## 🏪 Phase 3 Supermarket Management Module
+
+### 1. Database Architecture
+- **`stores`**: Central supermarket registry with Business Name, Owner Name, Contact Phone, Email, Address, Town, District, State, Pincode, PAN, GSTIN, FSSAI Licence Number (14 digits), FSSAI Expiry Date, Bank Settlement Details (Bank Name, A/C #, IFSC, Branch), Commission Rate, and Verification Status.
+- **`store_branches`**: Physical branches per supermarket with GPS coordinates (`latitude`, `longitude`), delivery radius (km), operational status (`active`, `inactive`, `temporarily_closed`), and live order acceptance toggle.
+- **`store_hours`**: Weekly operating hours (Monday–Sunday) with opening/closing times and holiday/closure toggles per branch.
+- **`delivery_zones`**: Quick delivery service radiuses (20–45 min SLA), base delivery fees, and free-delivery order thresholds.
+- **`delivery_zone_pincodes`**: Explicitly serviced postal codes in Odisha (e.g., `751007` Saheed Nagar, `751024` Patia, `753012` Badambadi).
+- **`store_documents`**: Regulatory and compliance document repository (`pan_card`, `gst_certificate`, `fssai_license`, `trade_license`, `bank_passbook_or_cheque`, `store_exterior_image`) with independent approval/rejection lifecycle.
+- **`store_staff`**: Role-based supermarket personnel roster (`owner`, `manager`, `cashier`, `inventory_manager`, `order_picker`, `delivery_manager`) linked to specific branch assignments and RBAC permissions.
+
+### 2. Verification State Machine
+```
+[ New Registration ]
+         │
+         ▼
+    ( pending ) ──► [ Admin Review ] ──► ( under_review )
+         │                                      │
+         ▼                                      ▼
+    [ Rejected ] ◄────────────────────── [ Approved (Live Orders) ]
+         │                                      │
+         │                                      ▼
+         └────────────────────────────── [ Suspended (Paused) ]
+                                                │
+                                                ▼
+                                         [ Reactivated ]
+```
+- **Strict Marketplace Protection**: Unverified stores (`pending`, `under_review`, `rejected`, `suspended`) are completely filtered out from public customer discovery and cannot receive online orders.
+- **Strict Tenant Isolation**: Supermarket owners and staff can only view and mutate their own store branches, operating hours, compliance documents, and staff roster via `EnsureStoreAccess` middleware.
 
 ---
 
@@ -63,7 +95,7 @@ odiamart/
 
 ### 2. Frontend Monorepo Setup (pnpm)
 ```bash
-# In the repository root:
+# In repository root:
 pnpm install
 
 # Run any of the 5 frontend applications:
@@ -88,35 +120,31 @@ Verify backend health probe:
 curl http://localhost:8000/api/v1/health
 ```
 
-### 4. Docker Infrastructure
+### 4. Automated Testing
 ```bash
-# Start MySQL Community Server, Redis, PHP-FPM and Nginx with health checks:
-docker compose up -d --build
+# Run backend PHPUnit / Pest tests (32 tests, 144 assertions):
+cd backend
+php artisan test
 
-# Verify container health:
-docker compose ps
-```
-
----
-
-## 🔐 Pre-seeded Test Accounts
-
-| Role | Email | Password | Assigned Portal |
-| :--- | :--- | :--- | :--- |
-| **Super Admin** | `admin@odiamart.com` | `Password@123` | OdiaMart Admin (`:5173`) |
-| **Store Owner** | `owner.utkal@odiamart.com` | `Password@123` | OdiaMart Store (`:5174`) |
-| **POS Cashier** | `cashier.utkal@odiamart.com` | `Password@123` | OdiaMart POS (`:5175`) |
-| **Customer** | `customer@odiamart.com` | `Password@123` | OdiaMart Customer PWA (`:5176`) |
-| **Delivery Rider** | `delivery@odiamart.com` | `Password@123` | OdiaMart Delivery PWA (`:5177`) |
-
----
-
-## 🧪 Automated Testing
-
-```bash
-# Backend Feature & Unit Tests (11 passed, 37 assertions)
-cd backend && php artisan test
-
-# Frontend Unit Tests (Vitest across shared packages)
+# Run frontend Vitest test suite (10 tests):
+cd ..
 pnpm test
+
+# Build all 5 frontend apps + shared packages:
+pnpm -r run build
 ```
+
+---
+
+## 🔐 Demo User Accounts
+
+| Role | Portal | Email | Password |
+| :--- | :--- | :--- | :--- |
+| **Super Admin** | OdiaMart Admin | `admin@odiamart.com` | `Password@123` |
+| **Operations Admin** | OdiaMart Admin | `ops@odiamart.com` | `Password@123` |
+| **Finance Admin** | OdiaMart Admin | `finance@odiamart.com` | `Password@123` |
+| **Store Owner** | OdiaMart Store | `owner.utkal@odiamart.com` | `Password@123` |
+| **Store Manager** | OdiaMart Store | `manager.utkal@odiamart.com` | `Password@123` |
+| **POS Cashier** | OdiaMart POS | `cashier.utkal@odiamart.com` | `Password@123` |
+| **Delivery Partner** | OdiaMart Delivery | `delivery@odiamart.com` | `Password@123` |
+| **Customer** | OdiaMart Customer | `customer@odiamart.com` | `Password@123` |

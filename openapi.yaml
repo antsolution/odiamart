@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: OdiaMart Central Marketplace API
-  description: Central REST API for OdiaMart Multi-Supermarket Grocery Marketplace with Centralized Authentication & RBAC.
-  version: 2.0.0
+  description: Central REST API for OdiaMart Multi-Supermarket Grocery Marketplace with Integrated Quick Delivery (20–45 Mins SLA), Centralized Authentication & RBAC, and Supermarket Management.
+  version: 3.0.0
 servers:
   - url: http://localhost:8000/api/v1
     description: Local Development Server
@@ -15,6 +15,7 @@ paths:
           description: All core services healthy
         '503':
           description: Service degraded
+
   /auth/login:
     post:
       summary: User Authentication via Password
@@ -32,6 +33,7 @@ paths:
       responses:
         '200':
           description: Login successful with Sanctum token, roles & permissions
+
   /auth/otp/request:
     post:
       summary: Request One-Time Password via SMS
@@ -48,6 +50,7 @@ paths:
       responses:
         '200':
           description: OTP dispatched (dev_otp returned in local/testing environment)
+
   /auth/otp/verify:
     post:
       summary: Verify OTP & Authenticate/Auto-provision Customer
@@ -66,6 +69,7 @@ paths:
       responses:
         '200':
           description: OTP verified and token issued
+
   /auth/register:
     post:
       summary: Customer Registration
@@ -86,6 +90,7 @@ paths:
       responses:
         '201':
           description: Customer registration successful
+
   /auth/me:
     get:
       summary: Current Authenticated User Profile, Roles & Permissions
@@ -94,6 +99,7 @@ paths:
       responses:
         '200':
           description: Authenticated user details, roles, permissions & store context
+
   /auth/profile:
     put:
       summary: Update Authenticated User Profile
@@ -111,6 +117,7 @@ paths:
       responses:
         '200':
           description: Profile updated
+
   /auth/password:
     put:
       summary: Update Staff / User Password
@@ -130,6 +137,7 @@ paths:
       responses:
         '200':
           description: Password updated
+
   /auth/addresses:
     get:
       summary: List Saved Delivery Addresses
@@ -164,30 +172,10 @@ paths:
       responses:
         '201':
           description: Address created
-  /auth/addresses/{id}:
-    delete:
-      summary: Delete Saved Delivery Address
-      security:
-        - BearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Address deleted
-  /auth/logout:
-    post:
-      summary: Revoke Token & End Session
-      security:
-        - BearerAuth: []
-      responses:
-        '200':
-          description: Successfully logged out
+
   /public/stores:
     get:
-      summary: List Verified Active Supermarkets
+      summary: List Verified Active Supermarkets (Only verified & accepting orders)
       parameters:
         - name: lat
           in: query
@@ -200,10 +188,11 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: List of supermarkets with available branches
+          description: List of verified supermarkets and branches
+
   /public/stores/{slug}:
     get:
-      summary: Get Single Supermarket
+      summary: Get Single Supermarket with Branches and Operating Hours
       parameters:
         - name: slug
           in: path
@@ -212,24 +201,155 @@ paths:
       responses:
         '200':
           description: Supermarket details
-  /admin/supermarkets:
+
+  # ==========================================
+  # STORE PORTAL APIS (PHASE 3)
+  # ==========================================
+
+  /store/register:
+    post:
+      summary: Supermarket Partner Onboarding Application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, owner_name, contact_phone, contact_email, address, town, district, pincode, pan_number, fssai_license_number]
+              properties:
+                name: { type: string, example: "Utkal Fresh Mart" }
+                owner_name: { type: string, example: "Pradeep Pattanaik" }
+                contact_phone: { type: string, example: "+916742589012" }
+                contact_email: { type: string, format: email, example: "contact@utkalfresh.in" }
+                address: { type: string }
+                town: { type: string, example: "Bhubaneswar" }
+                district: { type: string, example: "Khordha" }
+                state: { type: string, default: "Odisha" }
+                pincode: { type: string, example: "751007" }
+                pan_number: { type: string, example: "AAACU1234D" }
+                gst_number: { type: string, example: "21AAACU1234D1Z5" }
+                fssai_license_number: { type: string, example: "12024001000123" }
+                fssai_expiry_date: { type: string, format: date }
+                bank_account_name: { type: string }
+                bank_account_number: { type: string }
+                bank_ifsc: { type: string, example: "SBIN0001234" }
+                bank_name: { type: string }
+                bank_branch: { type: string }
+                initial_branch_name: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                delivery_radius_km: { type: number, default: 6.0 }
+      responses:
+        '201':
+          description: Supermarket application registered in pending status
+
+  /store/profile:
     get:
-      summary: List All Supermarkets for Operations Admin
+      summary: Get Supermarket Profile, Verification Status, and Metrics
       security:
         - BearerAuth: []
       parameters:
-        - name: status
-          in: query
-          schema: { type: string, enum: [pending_verification, verified, rejected, suspended] }
-        - name: search
-          in: query
+        - name: X-Store-Id
+          in: header
           schema: { type: string }
       responses:
         '200':
-          description: Paginated supermarket list
-  /admin/supermarkets/{id}/verify:
+          description: Full store profile with branches, documents, and staff
+    put:
+      summary: Update Supermarket Profile Details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Store-Id
+          in: header
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                contact_phone: { type: string }
+                contact_email: { type: string }
+                address: { type: string }
+                bank_account_number: { type: string }
+                bank_ifsc: { type: string }
+      responses:
+        '200':
+          description: Profile updated
+
+  /store/branches:
+    get:
+      summary: List All Branches for Authenticated Supermarket
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Store-Id
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of branches with operating hours and delivery zones
     post:
-      summary: Verify or Reject Supermarket Application
+      summary: Create New Branch
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Store-Id
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, contact_phone, address_line1, town, district, pincode, latitude, longitude]
+              properties:
+                name: { type: string }
+                branch_code: { type: string }
+                contact_phone: { type: string }
+                address_line1: { type: string }
+                town: { type: string }
+                district: { type: string }
+                pincode: { type: string }
+                latitude: { type: number }
+                longitude: { type: number }
+                delivery_radius_km: { type: number }
+      responses:
+        '201':
+          description: Branch created
+
+  /store/branches/{id}/status:
+    patch:
+      summary: Toggle Live Order Acceptance or Operational Status
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Store-Id
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                is_accepting_orders: { type: boolean }
+                status: { type: string, enum: [active, inactive, temporarily_closed] }
+      responses:
+        '200':
+          description: Branch status updated
+
+  /store/branches/{id}/hours:
+    put:
+      summary: Update Weekly Operating Hours (Monday - Sunday)
       security:
         - BearerAuth: []
       parameters:
@@ -243,14 +363,309 @@ paths:
           application/json:
             schema:
               type: object
-              required: [status]
+              required: [hours]
               properties:
-                status: { type: string, enum: [verified, rejected, suspended] }
-                commission_rate: { type: number }
+                hours:
+                  type: array
+                  items:
+                    type: object
+                    required: [day_of_week, open_time, close_time, is_closed]
+                    properties:
+                      day_of_week: { type: string }
+                      open_time: { type: string }
+                      close_time: { type: string }
+                      is_closed: { type: boolean }
+      responses:
+        '200':
+          description: Weekly hours updated
+
+  /store/branches/{id}/zones:
+    post:
+      summary: Configure Delivery Zone & Serviced Pincodes
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, max_delivery_distance_km, base_delivery_fee, estimated_delivery_minutes_min, estimated_delivery_minutes_max, pincodes]
+              properties:
+                name: { type: string }
+                max_delivery_distance_km: { type: number }
+                base_delivery_fee: { type: number }
+                free_delivery_threshold: { type: number }
+                estimated_delivery_minutes_min: { type: integer }
+                estimated_delivery_minutes_max: { type: integer }
+                pincodes: { type: array, items: { type: string } }
+      responses:
+        '201':
+          description: Delivery zone configured
+
+  /store/documents:
+    get:
+      summary: List Uploaded Compliance Documents
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of documents with verification status
+    post:
+      summary: Upload Compliance Document (FSSAI, GSTIN, PAN, Bank Cheque)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document_type]
+              properties:
+                document_type: { type: string, enum: [pan_card, gst_certificate, fssai_license, trade_license, bank_passbook_or_cheque, store_exterior_image, store_interior_image, other] }
+                document_number: { type: string }
+                file_name: { type: string }
+                file_path: { type: string }
+      responses:
+        '201':
+          description: Document submitted for review
+
+  /store/documents/{id}:
+    delete:
+      summary: Delete Pending or Rejected Document
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Document deleted
+
+  /store/staff:
+    get:
+      summary: List Store Staff and Role Roster
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Staff list
+    post:
+      summary: Add Staff Member (Manager, Cashier, Inventory, Order Picker)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, store_role]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                store_role: { type: string, enum: [manager, cashier, inventory_manager, order_picker, delivery_manager] }
+                branch_id: { type: string }
+      responses:
+        '201':
+          description: Staff member invited & RBAC role assigned
+
+  /store/staff/{id}:
+    patch:
+      summary: Update Staff Member Role or Branch
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Staff updated
+    delete:
+      summary: Remove Staff Member
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Staff member removed
+
+  # ==========================================
+  # PLATFORM ADMIN GOVERNANCE (PHASE 3)
+  # ==========================================
+
+  /admin/stores:
+    get:
+      summary: List All Supermarkets with Status Filter, District Filter, Search & KPI Metrics
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, under_review, approved, rejected, suspended] }
+        - name: district
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated supermarket list with status breakdown metrics
+
+  /admin/stores/{id}:
+    get:
+      summary: Get Complete Store Profile with Branches, Documents, Staff, and Audit Logs
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Store details
+
+  /admin/stores/{id}/review:
+    post:
+      summary: Transition Store Verification Status to Under Review
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Store marked under review
+
+  /admin/stores/{id}/approve:
+    post:
+      summary: Approve Supermarket Application & Establish Commission Rate
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                commission_rate: { type: number, default: 8.00 }
+                remarks: { type: string }
+      responses:
+        '200':
+          description: Supermarket approved for online marketplace orders
+
+  /admin/stores/{id}/reject:
+    post:
+      summary: Reject Supermarket Application with Mandatory Reason
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rejection_reason]
+              properties:
                 rejection_reason: { type: string }
       responses:
         '200':
-          description: Verification status updated
+          description: Supermarket rejected
+
+  /admin/stores/{id}/suspend:
+    post:
+      summary: Suspend Supermarket Operations (Pauses Order Routing)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suspended_reason]
+              properties:
+                suspended_reason: { type: string }
+      responses:
+        '200':
+          description: Supermarket suspended
+
+  /admin/stores/{id}/reactivate:
+    post:
+      summary: Reactivate Suspended Supermarket
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Supermarket reactivated
+
+  /admin/stores/{id}/documents/{docId}/verify:
+    post:
+      summary: Approve or Reject Individual Compliance Document
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: docId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [approved, rejected] }
+                rejection_reason: { type: string }
+      responses:
+        '200':
+          description: Document verification updated
+
   /admin/commissions/{supermarketId}:
     patch:
       summary: Manage Platform Commission (Finance Admin)
@@ -273,18 +688,16 @@ paths:
       responses:
         '200':
           description: Commission updated
-  /store/profile:
+
+  /admin/audit-logs:
     get:
-      summary: Get Supermarket Owner Profile & Branch Context
+      summary: View Immutable Platform Audit Logs
       security:
         - BearerAuth: []
-      parameters:
-        - name: X-Store-Id
-          in: header
-          schema: { type: string }
       responses:
         '200':
-          description: Supermarket profile with branches
+          description: Paginated audit logs
+
 components:
   securitySchemes:
     BearerAuth:

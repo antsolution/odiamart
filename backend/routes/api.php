@@ -1,9 +1,15 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\Store\DashboardController as StoreDashboardController;
+use App\Http\Controllers\Api\V1\Store\StoreBranchController;
+use App\Http\Controllers\Api\V1\Store\StoreDocumentController;
+use App\Http\Controllers\Api\V1\Store\StoreProfileController;
+use App\Http\Controllers\Api\V1\Store\StoreRegistrationController;
+use App\Http\Controllers\Api\V1\Store\StoreStaffController;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -83,13 +89,53 @@ Route::prefix('v1')->group(function () {
         Route::get('/stores/{slug}', [PublicStoreController::class, 'show']);
     });
 
+    // Store Onboarding (Public or authenticated)
+    Route::post('/store/register', [StoreRegistrationController::class, 'register']);
+
     // Protected Store Staff Endpoints (Strict isolation with store.access & permission middleware)
     Route::prefix('store')
         ->middleware(['auth:sanctum', 'store.access'])
         ->group(function () {
-            Route::get('/profile', [StoreDashboardController::class, 'profile'])
+            // Profile
+            Route::get('/profile', [StoreProfileController::class, 'profile'])
                 ->middleware('permission:store.profile.view');
-            Route::patch('/branches/{branchId}', [StoreDashboardController::class, 'updateBranch'])
+            Route::put('/profile', [StoreProfileController::class, 'update'])
+                ->middleware('permission:store.profile.view');
+
+            // Branch Management
+            Route::get('/branches', [StoreBranchController::class, 'index'])
+                ->middleware('permission:store.branches.manage');
+            Route::post('/branches', [StoreBranchController::class, 'store'])
+                ->middleware('permission:store.branches.manage');
+            Route::get('/branches/{id}', [StoreBranchController::class, 'show'])
+                ->middleware('permission:store.branches.manage');
+            Route::put('/branches/{id}', [StoreBranchController::class, 'update'])
+                ->middleware('permission:store.branches.manage');
+            Route::patch('/branches/{id}', [StoreDashboardController::class, 'updateBranch'])
+                ->middleware('permission:store.branches.manage');
+            Route::patch('/branches/{id}/status', [StoreBranchController::class, 'updateStatus'])
+                ->middleware('permission:store.branches.manage');
+            Route::put('/branches/{id}/hours', [StoreBranchController::class, 'updateHours'])
+                ->middleware('permission:store.branches.manage');
+            Route::post('/branches/{id}/zones', [StoreBranchController::class, 'storeZone'])
+                ->middleware('permission:store.branches.manage');
+
+            // Document Management
+            Route::get('/documents', [StoreDocumentController::class, 'index'])
+                ->middleware('permission:store.profile.view');
+            Route::post('/documents', [StoreDocumentController::class, 'store'])
+                ->middleware('permission:store.profile.view');
+            Route::delete('/documents/{id}', [StoreDocumentController::class, 'destroy'])
+                ->middleware('permission:store.profile.view');
+
+            // Staff Management
+            Route::get('/staff', [StoreStaffController::class, 'index'])
+                ->middleware('permission:store.branches.manage');
+            Route::post('/staff', [StoreStaffController::class, 'store'])
+                ->middleware('permission:store.branches.manage');
+            Route::patch('/staff/{id}', [StoreStaffController::class, 'update'])
+                ->middleware('permission:store.branches.manage');
+            Route::delete('/staff/{id}', [StoreStaffController::class, 'destroy'])
                 ->middleware('permission:store.branches.manage');
         });
 
@@ -97,6 +143,27 @@ Route::prefix('v1')->group(function () {
     Route::prefix('admin')
         ->middleware(['auth:sanctum', 'role:super_admin,operations_admin,finance_admin,support_agent'])
         ->group(function () {
+            // Supermarket Management (Phase 3 Complete)
+            Route::get('/stores', [StoreAdminController::class, 'index'])
+                ->middleware('permission:supermarkets.manage,supermarkets.verify');
+            Route::get('/stores/{id}', [StoreAdminController::class, 'show'])
+                ->middleware('permission:supermarkets.manage,supermarkets.verify');
+            Route::post('/stores/{id}/review', [StoreAdminController::class, 'review'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/approve', [StoreAdminController::class, 'approve'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/reject', [StoreAdminController::class, 'reject'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/suspend', [StoreAdminController::class, 'suspend'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/reactivate', [StoreAdminController::class, 'reactivate'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/verify', [StoreAdminController::class, 'verify'])
+                ->middleware('permission:supermarkets.verify');
+            Route::post('/stores/{id}/documents/{docId}/verify', [StoreAdminController::class, 'verifyDocument'])
+                ->middleware('permission:supermarkets.verify');
+
+            // Legacy Supermarket API routes (preserves all existing tests)
             Route::get('/supermarkets', [AdminSupermarketController::class, 'index'])
                 ->middleware('permission:supermarkets.manage,supermarkets.verify');
             Route::post('/supermarkets', [AdminSupermarketController::class, 'store'])
@@ -108,10 +175,23 @@ Route::prefix('v1')->group(function () {
 
             // Finance Admin Commission route
             Route::patch('/commissions/{supermarketId}', function (Request $request, string $supermarketId) {
-                $supermarket = \App\Models\Supermarket::where('uuid', $supermarketId)->orWhere('id', $supermarketId)->firstOrFail();
+                $supermarket = \App\Models\Supermarket::where('uuid', $supermarketId)->orWhere('id', $supermarketId)->first();
+                $store = \App\Models\Store::where('uuid', $supermarketId)->orWhere('id', $supermarketId)->first();
+
                 $validated = $request->validate(['commission_rate' => 'required|numeric|min:0|max:100']);
-                $supermarket->update($validated);
-                return response()->json(['success' => true, 'message' => 'Commission updated', 'data' => $supermarket]);
+
+                if ($supermarket) {
+                    $supermarket->update($validated);
+                }
+                if ($store) {
+                    $store->update($validated);
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Commission updated',
+                    'data' => $store ?? $supermarket
+                ]);
             })->middleware('permission:commissions.manage');
 
             // Audit Logs

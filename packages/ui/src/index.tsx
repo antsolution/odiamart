@@ -95,33 +95,48 @@ export const CardContent: React.FC<{ children: React.ReactNode; className?: stri
 // BADGE
 // ==========================================
 export const Badge: React.FC<{
-  status?: 'verified' | 'pending_verification' | 'rejected' | 'suspended' | 'quick_delivery';
+  status?:
+    | 'approved'
+    | 'verified'
+    | 'under_review'
+    | 'pending'
+    | 'pending_verification'
+    | 'rejected'
+    | 'suspended'
+    | 'quick_delivery'
+    | string;
   children?: React.ReactNode;
   className?: string;
 }> = ({ status, children, className = '' }) => {
   const styles: Record<string, string> = {
+    approved: 'bg-green-100 text-[#14533D] border-green-200 font-semibold',
     verified: 'bg-green-100 text-[#14533D] border-green-200 font-semibold',
-    pending_verification: 'bg-yellow-100 text-yellow-800 border-yellow-200 font-semibold',
+    under_review: 'bg-blue-100 text-blue-900 border-blue-200 font-semibold',
+    pending: 'bg-yellow-100 text-yellow-900 border-yellow-200 font-semibold',
+    pending_verification: 'bg-yellow-100 text-yellow-900 border-yellow-200 font-semibold',
     rejected: 'bg-red-100 text-red-800 border-red-200 font-semibold',
-    suspended: 'bg-gray-100 text-gray-800 border-gray-200 font-semibold',
+    suspended: 'bg-orange-100 text-orange-900 border-orange-200 font-semibold',
     quick_delivery: 'bg-[#F4A340]/20 text-[#252B29] font-bold border-[#F4A340]/40',
   };
 
   const defaultText: Record<string, string> = {
+    approved: '✓ Approved Supermarket',
     verified: '✓ Verified Supermarket',
+    under_review: '🔍 Under Review',
+    pending: '⏳ Pending Verification',
     pending_verification: '⏳ Pending Verification',
     rejected: '✕ Application Rejected',
     suspended: '⏸ Suspended',
     quick_delivery: '⚡ 20–45 Mins Delivery',
   };
 
-  const styleClass = status ? styles[status] : 'bg-gray-100 text-gray-800 border-gray-200';
+  const styleClass = status && styles[status] ? styles[status] : 'bg-gray-100 text-gray-800 border-gray-200';
 
   return (
     <span
       className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs border ${styleClass} ${className}`}
     >
-      {children || (status ? defaultText[status] : '')}
+      {children || (status && defaultText[status] ? defaultText[status] : status)}
     </span>
   );
 };
@@ -176,6 +191,127 @@ export const Alert: React.FC<{
     <div className={`p-4 rounded-xl border text-sm ${types[type]} ${className}`}>
       {title && <h5 className="font-bold mb-1">{title}</h5>}
       <div>{children}</div>
+    </div>
+  );
+};
+
+// ==========================================
+// MODAL DIALOG
+// ==========================================
+export const Modal: React.FC<{
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+}> = ({ isOpen, onClose, title, children, maxWidth = 'md' }) => {
+  if (!isOpen) return null;
+
+  const maxWidths = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 flex items-center justify-center p-4">
+      <div className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidths[maxWidth]} overflow-hidden animate-in fade-in zoom-in-95 duration-150`}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <h3 className="font-bold text-lg text-[#252B29]">{title}</h3>
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 rounded-lg p-1 text-lg font-bold"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// STATUS BANNER
+// ==========================================
+export const VerificationBanner: React.FC<{
+  status?: string;
+  rejectionReason?: string | null;
+  suspendedReason?: string | null;
+  onContactSupport?: () => void;
+}> = ({ status, rejectionReason, suspendedReason, onContactSupport }) => {
+  if (status === 'approved' || status === 'verified') {
+    return null;
+  }
+
+  if (status === 'under_review') {
+    return (
+      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-3">
+        <span className="text-xl">🔍</span>
+        <div>
+          <h4 className="font-bold text-sm">Supermarket Application Under Review</h4>
+          <p className="text-xs text-blue-800 mt-0.5">
+            OdiaMart compliance administrators are currently reviewing your FSSAI licence, PAN, and GST registration. Once approved, your branches will be authorized to receive customer grocery orders.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'suspended') {
+    return (
+      <div className="p-4 rounded-xl bg-orange-50 border border-orange-200 text-orange-950 flex items-start gap-3">
+        <span className="text-xl">⏸️</span>
+        <div>
+          <h4 className="font-bold text-sm">Supermarket Operations Suspended</h4>
+          <p className="text-xs text-orange-900 mt-0.5">
+            Your supermarket has been temporarily suspended by OdiaMart operations. Customer ordering is paused across all branches.
+          </p>
+          {suspendedReason && (
+            <p className="text-xs font-medium text-orange-950 mt-1 bg-white/60 p-2 rounded border border-orange-300">
+              <strong>Reason:</strong> {suspendedReason}
+            </p>
+          )}
+          {onContactSupport && (
+            <button onClick={onContactSupport} className="text-xs font-bold text-[#14533D] underline mt-2 block">
+              Contact Marketplace Operations
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'rejected') {
+    return (
+      <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-950 flex items-start gap-3">
+        <span className="text-xl">✕</span>
+        <div>
+          <h4 className="font-bold text-sm">Supermarket Application Rejected</h4>
+          <p className="text-xs text-red-900 mt-0.5">
+            Your application was rejected during compliance verification.
+          </p>
+          {rejectionReason && (
+            <p className="text-xs font-medium text-red-950 mt-1 bg-white/60 p-2 rounded border border-red-300">
+              <strong>Reason:</strong> {rejectionReason}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 rounded-xl bg-yellow-50 border border-yellow-200 text-yellow-950 flex items-start gap-3">
+      <span className="text-xl">⏳</span>
+      <div>
+        <h4 className="font-bold text-sm">Supermarket Verification Pending</h4>
+        <p className="text-xs text-yellow-900 mt-0.5">
+          Your supermarket registration and compliance documents have been submitted. Our team in Bhubaneswar is reviewing your details (Target SLA: 24 hours).
+        </p>
+      </div>
     </div>
   );
 };

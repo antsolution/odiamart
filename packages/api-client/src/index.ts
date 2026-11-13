@@ -2,10 +2,15 @@ import type {
   ApiResponse,
   AuthResponseData,
   OtpRequestResult,
+  Store,
+  StoreBranch,
+  StoreDocument,
+  StoreRegistrationPayload,
+  StoreStaff,
   Supermarket,
   User,
   UserAddress,
-  VerificationStatus
+  VerificationStatus,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -156,14 +161,64 @@ export class OdiaMartApiClient {
       if (params?.lat) query.append('lat', params.lat.toString());
       if (params?.lng) query.append('lng', params.lng.toString());
       if (params?.pincode) query.append('pincode', params.pincode);
-      return this.request<ApiResponse<Supermarket[]>>(`/public/stores?${query.toString()}`);
+      return this.request<ApiResponse<Store[] | Supermarket[]>>(`/public/stores?${query.toString()}`);
     },
 
     getStore: (slug: string) =>
-      this.request<ApiResponse<Supermarket>>(`/public/stores/${slug}`),
+      this.request<ApiResponse<Store | Supermarket>>(`/public/stores/${slug}`),
   };
 
   admin = {
+    // Phase 3 Store APIs
+    getStores: (params?: { status?: string; search?: string; district?: string; town?: string; page?: number; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.status) query.append('status', params.status);
+      if (params?.search) query.append('search', params.search);
+      if (params?.district) query.append('district', params.district);
+      if (params?.town) query.append('town', params.town);
+      if (params?.page) query.append('page', params.page.toString());
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<ApiResponse<any>>(`/admin/stores?${query.toString()}`);
+    },
+
+    getStore: (id: string) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}`),
+
+    reviewStore: (id: string) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}/review`, { method: 'POST' }),
+
+    approveStore: (id: string, data?: { commission_rate?: number; remarks?: string }) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}/approve`, {
+        method: 'POST',
+        body: JSON.stringify(data || {}),
+      }),
+
+    rejectStore: (id: string, data: { rejection_reason: string }) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    suspendStore: (id: string, data: { suspended_reason: string }) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}/suspend`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    reactivateStore: (id: string) =>
+      this.request<ApiResponse<Store>>(`/admin/stores/${id}/reactivate`, { method: 'POST' }),
+
+    verifyStoreDocument: (
+      storeId: string,
+      docId: string,
+      data: { status: 'approved' | 'rejected'; rejection_reason?: string }
+    ) =>
+      this.request<ApiResponse<StoreDocument>>(`/admin/stores/${storeId}/documents/${docId}/verify`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    // Legacy Supermarket endpoints
     getSupermarkets: (params?: { status?: VerificationStatus; search?: string; page?: number }) => {
       const query = new URLSearchParams();
       if (params?.status) query.append('status', params.status);
@@ -189,12 +244,90 @@ export class OdiaMartApiClient {
   };
 
   store = {
+    // Registration
+    register: (payload: StoreRegistrationPayload) =>
+      this.request<ApiResponse<Store>>('/store/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+
+    // Profile
     getProfile: () => this.request<ApiResponse<any>>('/store/profile'),
 
-    updateBranch: (branchId: string, data: { is_accepting_orders?: boolean; contact_phone?: string }) =>
-      this.request<ApiResponse<any>>(`/store/branches/${branchId}`, {
+    updateProfile: (data: Partial<Store>) =>
+      this.request<ApiResponse<Store>>('/store/profile', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    // Branch Management
+    getBranches: () => this.request<ApiResponse<StoreBranch[]>>('/store/branches'),
+
+    createBranch: (data: Partial<StoreBranch> & { operating_hours?: any }) =>
+      this.request<ApiResponse<StoreBranch>>('/store/branches', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getBranch: (id: string) =>
+      this.request<ApiResponse<StoreBranch>>(`/store/branches/${id}`),
+
+    updateBranch: (id: string, data: Partial<StoreBranch>) =>
+      this.request<ApiResponse<StoreBranch>>(`/store/branches/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    updateBranchStatus: (id: string, data: { is_accepting_orders?: boolean; status?: string }) =>
+      this.request<ApiResponse<StoreBranch>>(`/store/branches/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify(data),
+      }),
+
+    updateBranchHours: (id: string, hours: any[]) =>
+      this.request<ApiResponse<any>>(`/store/branches/${id}/hours`, {
+        method: 'PUT',
+        body: JSON.stringify({ hours }),
+      }),
+
+    createBranchZone: (id: string, data: any) =>
+      this.request<ApiResponse<any>>(`/store/branches/${id}/zones`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    // Document Management
+    getDocuments: () => this.request<ApiResponse<StoreDocument[]>>('/store/documents'),
+
+    uploadDocument: (data: { document_type: string; document_number?: string; file_name?: string; file_path?: string }) =>
+      this.request<ApiResponse<StoreDocument>>('/store/documents', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    deleteDocument: (id: string) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/store/documents/${id}`, {
+        method: 'DELETE',
+      }),
+
+    // Staff Management
+    getStaff: () => this.request<ApiResponse<StoreStaff[]>>('/store/staff'),
+
+    addStaff: (data: { name: string; email: string; phone: string; store_role: string; branch_id?: string }) =>
+      this.request<ApiResponse<StoreStaff>>('/store/staff', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateStaff: (id: string, data: { store_role?: string; is_active?: boolean; branch_id?: string }) =>
+      this.request<ApiResponse<StoreStaff>>(`/store/staff/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+
+    removeStaff: (id: string) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/store/staff/${id}`, {
+        method: 'DELETE',
       }),
   };
 }
