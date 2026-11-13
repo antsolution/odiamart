@@ -315,6 +315,9 @@ class OdiaMartSeeder extends Seeder
         // 7. Seed Product Catalogue (Categories, Brands, Global Products, Variants, Store Pricing)
         $this->call(ProductCatalogueSeeder::class);
 
+        // 8. Seed Inventory & Purchasing (Suppliers, Batches, Movements, POs, GRNs)
+        $this->call(InventoryAndPurchasingSeeder::class);
+
         AuditLog::record('system.seeded_rbac', null, null, ['status' => 'complete', 'roles_count' => 12]);
     }
 }

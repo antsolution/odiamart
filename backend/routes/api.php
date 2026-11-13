@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AdminInventoryController;
 use App\Http\Controllers\Api\V1\Admin\BrandController as AdminBrandController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductController;
@@ -12,9 +13,13 @@ use App\Http\Controllers\Api\V1\Store\DashboardController as StoreDashboardContr
 use App\Http\Controllers\Api\V1\Store\StoreBranchController;
 use App\Http\Controllers\Api\V1\Store\StoreCatalogueController;
 use App\Http\Controllers\Api\V1\Store\StoreDocumentController;
+use App\Http\Controllers\Api\V1\Store\StoreGoodsReceiptController;
+use App\Http\Controllers\Api\V1\Store\StoreInventoryController;
 use App\Http\Controllers\Api\V1\Store\StoreProfileController;
+use App\Http\Controllers\Api\V1\Store\StorePurchaseOrderController;
 use App\Http\Controllers\Api\V1\Store\StoreRegistrationController;
 use App\Http\Controllers\Api\V1\Store\StoreStaffController;
+use App\Http\Controllers\Api\V1\Store\StoreSupplierController;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -161,6 +166,53 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:catalog.update');
             Route::delete('/products/{id}', [StoreCatalogueController::class, 'destroy'])
                 ->middleware('permission:catalog.update');
+
+            // Phase 5: Inventory & Purchasing Management
+            // Inventory Overview, Movements & Stock Adjustments
+            Route::get('/inventory/overview', [StoreInventoryController::class, 'overview'])
+                ->middleware('permission:inventory.view');
+            Route::get('/inventory/batches', [StoreInventoryController::class, 'batches'])
+                ->middleware('permission:inventory.view');
+            Route::get('/inventory/movements', [StoreInventoryController::class, 'movements'])
+                ->middleware('permission:inventory.ledger.view,inventory.view');
+            Route::get('/inventory/low-stock', [StoreInventoryController::class, 'lowStock'])
+                ->middleware('permission:inventory.view');
+            Route::post('/inventory/adjust', [StoreInventoryController::class, 'adjust'])
+                ->middleware('permission:inventory.adjust');
+            Route::post('/inventory/transfer', [StoreInventoryController::class, 'transfer'])
+                ->middleware('permission:inventory.adjust');
+
+            // Suppliers
+            Route::get('/suppliers', [StoreSupplierController::class, 'index'])
+                ->middleware('permission:inventory.view');
+            Route::post('/suppliers', [StoreSupplierController::class, 'store'])
+                ->middleware('permission:inventory.adjust');
+            Route::get('/suppliers/{id}', [StoreSupplierController::class, 'show'])
+                ->middleware('permission:inventory.view');
+            Route::put('/suppliers/{id}', [StoreSupplierController::class, 'update'])
+                ->middleware('permission:inventory.adjust');
+            Route::delete('/suppliers/{id}', [StoreSupplierController::class, 'destroy'])
+                ->middleware('permission:inventory.adjust');
+
+            // Purchase Orders
+            Route::get('/purchase-orders', [StorePurchaseOrderController::class, 'index'])
+                ->middleware('permission:inventory.view');
+            Route::post('/purchase-orders', [StorePurchaseOrderController::class, 'store'])
+                ->middleware('permission:inventory.adjust');
+            Route::get('/purchase-orders/{id}', [StorePurchaseOrderController::class, 'show'])
+                ->middleware('permission:inventory.view');
+            Route::post('/purchase-orders/{id}/approve', [StorePurchaseOrderController::class, 'approve'])
+                ->middleware('permission:inventory.adjust');
+            Route::post('/purchase-orders/{id}/cancel', [StorePurchaseOrderController::class, 'cancel'])
+                ->middleware('permission:inventory.adjust');
+
+            // Goods Receipts (GRN)
+            Route::get('/goods-receipts', [StoreGoodsReceiptController::class, 'index'])
+                ->middleware('permission:inventory.view');
+            Route::post('/goods-receipts', [StoreGoodsReceiptController::class, 'store'])
+                ->middleware('permission:inventory.adjust');
+            Route::get('/goods-receipts/{id}', [StoreGoodsReceiptController::class, 'show'])
+                ->middleware('permission:inventory.view');
         });
 
     // Protected Marketplace Administration (SuperAdmin & AdminStaff)
@@ -270,5 +322,11 @@ Route::prefix('v1')->group(function () {
                     'data' => $logs
                 ]);
             })->middleware('permission:audit_logs.view');
+
+            // Phase 5: Admin Marketplace Inventory Overview & Exceptions
+            Route::get('/inventory/overview', [AdminInventoryController::class, 'overview'])
+                ->middleware('permission:catalog.view,inventory.view');
+            Route::get('/inventory/exception-reports', [AdminInventoryController::class, 'exceptionReports'])
+                ->middleware('permission:catalog.view,inventory.view');
         });
 });

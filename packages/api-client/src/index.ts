@@ -3,10 +3,16 @@ import type {
   AuthResponseData,
   Brand,
   Category,
+  GoodsReceipt,
+  InventoryBatch,
+  InventoryMovement,
+  InventoryOverview,
   OtpRequestResult,
   Product,
   ProductImage,
   ProductVariant,
+  PurchaseOrder,
+  StockAdjustment,
   Store,
   StoreBranch,
   StoreDocument,
@@ -14,6 +20,7 @@ import type {
   StoreRegistrationPayload,
   StoreStaff,
   Supermarket,
+  Supplier,
   User,
   UserAddress,
   VerificationStatus,
@@ -367,6 +374,13 @@ export class OdiaMartApiClient {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+
+    // Phase 5: Admin Marketplace Inventory
+    getInventoryOverview: () =>
+      this.request<ApiResponse<any>>('/admin/inventory/overview'),
+
+    getInventoryExceptionReports: () =>
+      this.request<ApiResponse<any>>('/admin/inventory/exception-reports'),
   };
 
   store = {
@@ -531,6 +545,192 @@ export class OdiaMartApiClient {
     removeStoreProduct: (id: string | number) =>
       this.request<ApiResponse<{ success: boolean }>>(`/store/products/${id}`, {
         method: 'DELETE',
+      }),
+
+    // Phase 5: Store Inventory, Batches, Movements & Adjustments
+    getInventoryOverview: () =>
+      this.request<ApiResponse<InventoryOverview>>('/store/inventory/overview'),
+
+    getInventoryBatches: (params?: {
+      expiring_soon?: boolean;
+      days?: number;
+      expired?: boolean;
+      status?: string;
+      page?: number;
+    }) => {
+      const query = new URLSearchParams();
+      if (params?.expiring_soon) query.append('expiring_soon', 'true');
+      if (params?.days) query.append('days', params.days.toString());
+      if (params?.expired) query.append('expired', 'true');
+      if (params?.status) query.append('status', params.status);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: InventoryBatch[]; total: number; current_page: number; last_page: number };
+      }>(`/store/inventory/batches?${query.toString()}`);
+    },
+
+    getInventoryMovements: (params?: {
+      movement_type?: string;
+      store_product_id?: number | string;
+      page?: number;
+    }) => {
+      const query = new URLSearchParams();
+      if (params?.movement_type) query.append('movement_type', params.movement_type);
+      if (params?.store_product_id) query.append('store_product_id', params.store_product_id.toString());
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: InventoryMovement[]; total: number; current_page: number; last_page: number };
+      }>(`/store/inventory/movements?${query.toString()}`);
+    },
+
+    getLowStockItems: (params?: { page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: StoreProduct[]; total: number; current_page: number; last_page: number };
+      }>(`/store/inventory/low-stock?${query.toString()}`);
+    },
+
+    adjustStock: (data: {
+      store_product_id: number | string;
+      quantity_adjusted: number | string;
+      adjustment_type: string;
+      reason: string;
+      batch_id?: number | string;
+      unit_cost?: number | string;
+    }) =>
+      this.request<ApiResponse<{ adjustment: StockAdjustment; store_product: StoreProduct }>>(
+        '/store/inventory/adjust',
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }
+      ),
+
+    transferStock: (data: {
+      source_store_product_id: number | string;
+      dest_store_product_id: number | string;
+      quantity: number | string;
+      reason?: string;
+    }) =>
+      this.request<ApiResponse<{ success: boolean; message: string }>>('/store/inventory/transfer', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    // Phase 5: Supplier Management
+    getSuppliers: (params?: { search?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: Supplier[]; total: number; current_page: number; last_page: number };
+      }>(`/store/suppliers?${query.toString()}`);
+    },
+
+    getSupplier: (id: string | number) =>
+      this.request<ApiResponse<Supplier>>(`/store/suppliers/${id}`),
+
+    createSupplier: (data: Partial<Supplier>) =>
+      this.request<ApiResponse<Supplier>>('/store/suppliers', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateSupplier: (id: string | number, data: Partial<Supplier>) =>
+      this.request<ApiResponse<Supplier>>(`/store/suppliers/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteSupplier: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/store/suppliers/${id}`, {
+        method: 'DELETE',
+      }),
+
+    // Phase 5: Purchase Orders
+    getPurchaseOrders: (params?: { status?: string; supplier_id?: number | string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.status) query.append('status', params.status);
+      if (params?.supplier_id) query.append('supplier_id', params.supplier_id.toString());
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: PurchaseOrder[]; total: number; current_page: number; last_page: number };
+      }>(`/store/purchase-orders?${query.toString()}`);
+    },
+
+    getPurchaseOrder: (id: string | number) =>
+      this.request<ApiResponse<PurchaseOrder>>(`/store/purchase-orders/${id}`),
+
+    createPurchaseOrder: (data: {
+      supplier_id: number | string;
+      branch_id?: number | string;
+      expected_delivery_date?: string;
+      notes?: string;
+      items: Array<{
+        product_id: number | string;
+        product_variant_id?: number | string;
+        store_product_id?: number | string;
+        quantity_ordered: number | string;
+        unit_cost: number | string;
+        tax_rate?: number | string;
+      }>;
+    }) =>
+      this.request<ApiResponse<PurchaseOrder>>('/store/purchase-orders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    approvePurchaseOrder: (id: string | number) =>
+      this.request<ApiResponse<PurchaseOrder>>(`/store/purchase-orders/${id}/approve`, {
+        method: 'POST',
+      }),
+
+    cancelPurchaseOrder: (id: string | number) =>
+      this.request<ApiResponse<PurchaseOrder>>(`/store/purchase-orders/${id}/cancel`, {
+        method: 'POST',
+      }),
+
+    // Phase 5: Goods Receipts (GRN)
+    getGoodsReceipts: (params?: { page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: GoodsReceipt[]; total: number; current_page: number; last_page: number };
+      }>(`/store/goods-receipts?${query.toString()}`);
+    },
+
+    getGoodsReceipt: (id: string | number) =>
+      this.request<ApiResponse<GoodsReceipt>>(`/store/goods-receipts/${id}`),
+
+    createGoodsReceipt: (data: {
+      purchase_order_id: number | string;
+      invoice_number?: string;
+      invoice_date?: string;
+      invoice_amount?: number | string;
+      notes?: string;
+      items: Array<{
+        purchase_order_item_id?: number | string;
+        product_id: number | string;
+        product_variant_id?: number | string;
+        store_product_id: number | string;
+        quantity_received: number | string;
+        quantity_rejected?: number | string;
+        unit_cost: number | string;
+        batch_number?: string;
+        manufacturing_date?: string;
+        expiry_date?: string;
+      }>;
+    }) =>
+      this.request<ApiResponse<GoodsReceipt>>('/store/goods-receipts', {
+        method: 'POST',
+        body: JSON.stringify(data),
       }),
   };
 }

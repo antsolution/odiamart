@@ -1,7 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal, VerificationBanner, ProductCard } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
-import type { Product, ProductVariant, Store, StoreBranch, StoreDocument, StoreProduct, StoreStaff, User, StoreRegistrationPayload } from '@odiamart/types';
+import type {
+  Product,
+  ProductVariant,
+  Store,
+  StoreBranch,
+  StoreDocument,
+  StoreProduct,
+  StoreStaff,
+  User,
+  StoreRegistrationPayload,
+  Supplier,
+  PurchaseOrder,
+  GoodsReceipt,
+  InventoryBatch,
+  InventoryMovement,
+  InventoryOverview,
+} from '@odiamart/types';
 
 export default function StoreApp() {
   const [user, setUser] = useState<User | null>(null);
@@ -14,7 +30,9 @@ export default function StoreApp() {
   const [branches, setBranches] = useState<StoreBranch[]>([]);
   const [documents, setDocuments] = useState<StoreDocument[]>([]);
   const [staff, setStaff] = useState<StoreStaff[]>([]);
-  const [activeTab, setActiveTab] = useState<'profile' | 'branches' | 'inventory' | 'catalogue' | 'documents' | 'staff'>('profile');
+  const [activeTab, setActiveTab] = useState<
+    'profile' | 'branches' | 'products' | 'catalogue' | 'inventory' | 'purchasing' | 'documents' | 'staff'
+  >('profile');
 
   // Phase 4: Store Inventory & Master Catalogue State
   const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
@@ -23,6 +41,77 @@ export default function StoreApp() {
   const [inventoryFilter, setInventoryFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [catalogueSearch, setCatalogueSearch] = useState('');
   const [inventoryLoading, setInventoryLoading] = useState(false);
+
+  // Phase 5: Inventory, Batches, Movements & Purchasing State
+  const [invOverview, setInvOverview] = useState<InventoryOverview | null>(null);
+  const [batches, setBatches] = useState<InventoryBatch[]>([]);
+  const [movements, setMovements] = useState<InventoryMovement[]>([]);
+  const [lowStockItems, setLowStockItems] = useState<StoreProduct[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [goodsReceipts, setGoodsReceipts] = useState<GoodsReceipt[]>([]);
+  const [invSubTab, setInvSubTab] = useState<'overview' | 'batches' | 'movements' | 'low_stock'>('overview');
+  const [purchasingSubTab, setPurchasingSubTab] = useState<'suppliers' | 'orders' | 'receipts'>('suppliers');
+
+  // Phase 5 Modals
+  const [showAdjustModal, setShowAdjustModal] = useState<StoreProduct | null>(null);
+  const [showTransferModal, setShowTransferModal] = useState<StoreProduct | null>(null);
+  const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
+  const [showCreatePOModal, setShowCreatePOModal] = useState(false);
+  const [showReceiveGRNModal, setShowReceiveGRNModal] = useState<PurchaseOrder | null>(null);
+
+  // Phase 5 Forms
+  const [adjustForm, setAdjustForm] = useState({
+    quantity_adjusted: 0,
+    adjustment_type: 'damaged',
+    reason: '',
+    batch_id: '',
+    unit_cost: 0,
+  });
+
+  const [transferForm, setTransferForm] = useState({
+    dest_store_product_id: '',
+    quantity: 0,
+    reason: 'Inter-branch rebalance',
+  });
+
+  const [supplierForm, setSupplierForm] = useState({
+    name: '',
+    contact_person: '',
+    email: '',
+    phone: '+91',
+    address: '',
+    city: 'Bhubaneswar',
+    state: 'Odisha',
+    pincode: '751007',
+    gstin: '',
+    payment_terms_days: 15,
+  });
+
+  const [poForm, setPoForm] = useState({
+    supplier_id: '',
+    branch_id: '',
+    expected_delivery_date: '',
+    notes: '',
+    items: [
+      { product_id: '', product_variant_id: '', store_product_id: '', quantity_ordered: 10, unit_cost: 50, tax_rate: 0 }
+    ]
+  });
+
+  const [grnForm, setGrnForm] = useState({
+    invoice_number: '',
+    invoice_date: new Date().toISOString().split('T')[0],
+    received_notes: 'All items received in good condition.',
+    items: [] as Array<{
+      purchase_order_item_id: number;
+      store_product_id: number;
+      quantity_received: number;
+      unit_cost: number;
+      batch_number: string;
+      mfg_date: string;
+      expiry_date: string;
+    }>
+  });
 
   // Phase 4 Modals
   const [showAddProductModal, setShowAddProductModal] = useState<Product | null>(null);
@@ -399,6 +488,282 @@ export default function StoreApp() {
     }
   };
 
+  // Phase 5 Fetch Methods
+  const loadInventoryOverview = async () => {
+    try {
+      const res = await apiClient.store.getInventoryOverview();
+      if (res.success) {
+        setInvOverview(res.data);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadBatches = async () => {
+    try {
+      const res = await apiClient.store.getInventoryBatches();
+      if (res.success) {
+        setBatches(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadMovements = async () => {
+    try {
+      const res = await apiClient.store.getInventoryMovements();
+      if (res.success) {
+        setMovements(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadLowStock = async () => {
+    try {
+      const res = await apiClient.store.getLowStockItems();
+      if (res.success) {
+        setLowStockItems(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadSuppliers = async () => {
+    try {
+      const res = await apiClient.store.getSuppliers();
+      if (res.success) {
+        setSuppliers(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadPurchaseOrders = async () => {
+    try {
+      const res = await apiClient.store.getPurchaseOrders();
+      if (res.success) {
+        setPurchaseOrders(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadGoodsReceipts = async () => {
+    try {
+      const res = await apiClient.store.getGoodsReceipts();
+      if (res.success) {
+        setGoodsReceipts(res.data?.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleStockAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showAdjustModal) return;
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.adjustStock({
+        store_product_id: showAdjustModal.id,
+        quantity_adjusted: Number(adjustForm.quantity_adjusted),
+        adjustment_type: adjustForm.adjustment_type,
+        reason: adjustForm.reason,
+        batch_id: adjustForm.batch_id ? Number(adjustForm.batch_id) : undefined,
+        unit_cost: adjustForm.unit_cost ? Number(adjustForm.unit_cost) : undefined,
+      });
+      if (res.success) {
+        setShowAdjustModal(null);
+        setAdjustForm({
+          quantity_adjusted: 0,
+          adjustment_type: 'damaged',
+          reason: '',
+          batch_id: '',
+          unit_cost: 0,
+        });
+        await Promise.all([
+          loadInventoryOverview(),
+          loadStoreProducts(),
+          loadMovements(),
+          loadBatches(),
+          loadLowStock(),
+        ]);
+        alert('Stock adjustment saved and immutable movement ledger entry recorded.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Stock adjustment failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleStockTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showTransferModal) return;
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.transferStock({
+        source_store_product_id: showTransferModal.id,
+        dest_store_product_id: Number(transferForm.dest_store_product_id),
+        quantity: Number(transferForm.quantity),
+        reason: transferForm.reason,
+      });
+      if (res.success) {
+        setShowTransferModal(null);
+        setTransferForm({
+          dest_store_product_id: '',
+          quantity: 0,
+          reason: 'Inter-branch rebalance',
+        });
+        await Promise.all([
+          loadInventoryOverview(),
+          loadStoreProducts(),
+          loadMovements(),
+        ]);
+        alert(res.message || 'Inter-branch stock transfer completed successfully.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Stock transfer failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreateSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.createSupplier(supplierForm);
+      if (res.success) {
+        setShowAddSupplierModal(false);
+        setSupplierForm({
+          name: '',
+          contact_person: '',
+          email: '',
+          phone: '+91',
+          address: '',
+          city: 'Bhubaneswar',
+          state: 'Odisha',
+          pincode: '751007',
+          gstin: '',
+          payment_terms_days: 15,
+        });
+        await loadSuppliers();
+        alert('Supplier registered successfully.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create supplier');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCreatePO = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!poForm.supplier_id) {
+      alert('Please select a supplier');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.createPurchaseOrder({
+        supplier_id: Number(poForm.supplier_id),
+        branch_id: poForm.branch_id ? Number(poForm.branch_id) : undefined,
+        expected_delivery_date: poForm.expected_delivery_date || undefined,
+        notes: poForm.notes || undefined,
+        items: poForm.items.map((item) => ({
+          product_id: Number(item.product_id),
+          product_variant_id: item.product_variant_id ? Number(item.product_variant_id) : undefined,
+          store_product_id: item.store_product_id ? Number(item.store_product_id) : undefined,
+          quantity_ordered: Number(item.quantity_ordered),
+          unit_cost: Number(item.unit_cost),
+          tax_rate: Number(item.tax_rate || 0),
+        })),
+      });
+      if (res.success) {
+        setShowCreatePOModal(false);
+        await loadPurchaseOrders();
+        alert('Purchase Order created in Draft/Issued status.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create Purchase Order');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleApprovePO = async (poId: number) => {
+    if (!confirm('Approve and issue this Purchase Order to the supplier?')) return;
+    try {
+      const res = await apiClient.store.approvePurchaseOrder(poId);
+      if (res.success) {
+        await loadPurchaseOrders();
+        alert('Purchase Order approved and issued.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to approve PO');
+    }
+  };
+
+  const handleCancelPO = async (poId: number) => {
+    if (!confirm('Cancel this Purchase Order?')) return;
+    try {
+      const res = await apiClient.store.cancelPurchaseOrder(poId);
+      if (res.success) {
+        await loadPurchaseOrders();
+        alert('Purchase Order cancelled.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to cancel PO');
+    }
+  };
+
+  const handleCreateGRN = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!showReceiveGRNModal) return;
+    setActionLoading(true);
+    try {
+      const res = await apiClient.store.createGoodsReceipt({
+        purchase_order_id: showReceiveGRNModal.id,
+        invoice_number: grnForm.invoice_number || undefined,
+        invoice_date: grnForm.invoice_date || undefined,
+        received_notes: grnForm.received_notes || undefined,
+        items: grnForm.items.map((item) => ({
+          purchase_order_item_id: item.purchase_order_item_id,
+          store_product_id: item.store_product_id,
+          quantity_received: Number(item.quantity_received),
+          unit_cost: Number(item.unit_cost),
+          batch_number: item.batch_number,
+          manufacturing_date: item.mfg_date || undefined,
+          expiry_date: item.expiry_date || undefined,
+        })),
+      });
+      if (res.success) {
+        setShowReceiveGRNModal(null);
+        await Promise.all([
+          loadGoodsReceipts(),
+          loadPurchaseOrders(),
+          loadInventoryOverview(),
+          loadStoreProducts(),
+          loadBatches(),
+          loadMovements(),
+        ]);
+        alert('Goods Receipt Note (GRN) created! Batches and physical stock have been incremented.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create Goods Receipt');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (!user) {
     return (
       <div className="min-h-screen bg-gray-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
@@ -613,10 +978,10 @@ export default function StoreApp() {
         </div>
 
         {/* Dashboard Tabs */}
-        <div className="flex border-b border-gray-200 mb-6 gap-6">
+        <div className="flex border-b border-gray-200 mb-6 gap-3 overflow-x-auto pb-1">
           <button
             onClick={() => setActiveTab('profile')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'profile'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -627,27 +992,27 @@ export default function StoreApp() {
 
           <button
             onClick={() => setActiveTab('branches')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'branches'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Branches & Operating Hours ({branches.length})
+            Branches & Hours ({branches.length})
           </button>
 
           <button
             onClick={() => {
-              setActiveTab('inventory');
+              setActiveTab('products');
               loadStoreProducts();
             }}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
-              activeTab === 'inventory'
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'products'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            My Store Products & Prices ({storeProducts.length})
+            Products & Pricing ({storeProducts.length})
           </button>
 
           <button
@@ -655,29 +1020,64 @@ export default function StoreApp() {
               setActiveTab('catalogue');
               loadMasterCatalogue();
             }}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'catalogue'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Browse Master Catalogue
+            Master Catalogue
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('inventory');
+              loadInventoryOverview();
+              loadBatches();
+              loadMovements();
+              loadLowStock();
+              loadStoreProducts();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'inventory'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Inventory & Batches
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('purchasing');
+              loadSuppliers();
+              loadPurchaseOrders();
+              loadGoodsReceipts();
+              loadStoreProducts();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'purchasing'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Purchasing & Suppliers
           </button>
 
           <button
             onClick={() => setActiveTab('documents')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'documents'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Compliance Documents ({documents.length})
+            Documents ({documents.length})
           </button>
 
           <button
             onClick={() => setActiveTab('staff')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'staff'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -846,8 +1246,8 @@ export default function StoreApp() {
           </div>
         )}
 
-        {/* TAB: Store Inventory & Custom Pricing (Phase 4) */}
-        {activeTab === 'inventory' && (
+        {/* TAB: Store Products & Custom Pricing (Phase 4) */}
+        {activeTab === 'products' && (
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -1302,6 +1702,832 @@ export default function StoreApp() {
                 </table>
               </div>
             </Card>
+          </div>
+        )}
+
+        {/* TAB 5: Inventory, Batches & Movements (Phase 5) */}
+        {activeTab === 'inventory' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#252B29]">Inventory & Batch Management</h2>
+                <p className="text-xs text-gray-500">
+                  Track real-time physical, reserved and available stock, monitor batch expiry, review ledger movements, and manage stock adjustments.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    loadInventoryOverview();
+                    loadBatches();
+                    loadMovements();
+                    loadLowStock();
+                    loadStoreProducts();
+                  }}
+                >
+                  🔄 Refresh Inventory
+                </Button>
+              </div>
+            </div>
+
+            {/* Inventory Sub-navigation Tabs */}
+            <div className="flex gap-2 border-b border-gray-200 pb-2 text-xs font-semibold">
+              <button
+                onClick={() => setInvSubTab('overview')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'overview'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Stock Overview & KPIs
+              </button>
+              <button
+                onClick={() => {
+                  setInvSubTab('batches');
+                  loadBatches();
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'batches'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Batches & Expiry ({batches.length})
+              </button>
+              <button
+                onClick={() => {
+                  setInvSubTab('movements');
+                  loadMovements();
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'movements'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Stock Movements Ledger ({movements.length})
+              </button>
+              <button
+                onClick={() => {
+                  setInvSubTab('low_stock');
+                  loadLowStock();
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'low_stock'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Low Stock Alerts ({lowStockItems.length})
+              </button>
+            </div>
+
+            {/* Sub-tab 1: Overview & Stock Calculation */}
+            {invSubTab === 'overview' && (
+              <div className="space-y-6">
+                {/* 4 Primary KPI Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <Card className="border-l-4 border-l-blue-500">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Physical Stock</span>
+                    <div className="text-2xl font-black text-gray-900 mt-1">
+                      {parseFloat(String(invOverview?.total_physical_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">Warehouse & shelf inventory</p>
+                  </Card>
+
+                  <Card className="border-l-4 border-l-orange-400">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Reserved Stock</span>
+                    <div className="text-2xl font-black text-orange-600 mt-1">
+                      {parseFloat(String(invOverview?.total_reserved_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">Active customer checkout holds</p>
+                  </Card>
+
+                  <Card className="border-l-4 border-l-emerald-600">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Net Available Stock</span>
+                    <div className="text-2xl font-black text-emerald-700 mt-1">
+                      {parseFloat(String(invOverview?.total_available_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">Physical − Reserved for sale</p>
+                  </Card>
+
+                  <Card className="border-l-4 border-l-purple-500">
+                    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Stock Valuation (MRP)</span>
+                    <div className="text-2xl font-black text-purple-700 mt-1">
+                      ₹{parseFloat(String(invOverview?.inventory_valuation_mrp ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-1">{invOverview?.total_products_tracked ?? 0} SKUs tracked</p>
+                  </Card>
+                </div>
+
+                {/* Secondary Status Badges / Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-gray-500">Active Batches</div>
+                      <div className="text-lg font-black text-gray-800">{invOverview?.active_batches_count ?? 0}</div>
+                    </div>
+                    <span className="text-2xl">📦</span>
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/30 shadow-sm flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-amber-800">Expiring in 30 Days</div>
+                      <div className="text-lg font-black text-amber-700">{invOverview?.expiring_soon_count ?? 0}</div>
+                    </div>
+                    <span className="text-2xl">⏳</span>
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl border border-red-200 bg-red-50/30 shadow-sm flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-red-800">Expired Batches</div>
+                      <div className="text-lg font-black text-red-700">{invOverview?.expired_batches_count ?? 0}</div>
+                    </div>
+                    <span className="text-2xl">⚠️</span>
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl border border-yellow-200 bg-yellow-50/30 shadow-sm flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-bold text-yellow-800">Low Stock SKUs</div>
+                      <div className="text-lg font-black text-yellow-700">{invOverview?.low_stock_items_count ?? 0}</div>
+                    </div>
+                    <span className="text-2xl">🔔</span>
+                  </div>
+                </div>
+
+                {/* Stock Concurrency Architecture Note */}
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 flex items-start gap-3">
+                  <span className="text-xl">🛡️</span>
+                  <div>
+                    <span className="font-bold">OdiaMart Stock Integrity Guarantee:</span>{' '}
+                    The formula <code className="bg-white px-2 py-0.5 rounded border border-emerald-300 font-bold">Available Stock = Physical Stock − Reserved Stock</code> is calculated dynamically with database row-level locking (<code className="font-mono">lockForUpdate()</code>) during every online cart reservation and POS offline scan. Offline sales directly mutate the unified inventory ledger, preventing overselling.
+                  </div>
+                </div>
+
+                {/* Current Store Products Stock Table */}
+                <Card>
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="font-bold text-sm text-[#252B29]">Stock Levels by Product</h3>
+                    <span className="text-xs text-gray-500">Showing {storeProducts.length} store listings</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-xs">
+                      <thead>
+                        <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                          <th className="py-3 px-3">Product Name & Variant</th>
+                          <th className="py-3 px-3">SKU</th>
+                          <th className="py-3 px-3 text-right">Physical Units</th>
+                          <th className="py-3 px-3 text-right">Reserved</th>
+                          <th className="py-3 px-3 text-right">Available for Sale</th>
+                          <th className="py-3 px-3 text-center">Threshold</th>
+                          <th className="py-3 px-3 text-center">Status</th>
+                          <th className="py-3 px-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {storeProducts.map((p) => {
+                          const physical = parseFloat(String(p.physical_stock ?? 0));
+                          const reserved = parseFloat(String(p.reserved_stock ?? 0));
+                          const available = Math.max(0, physical - reserved);
+                          const threshold = parseFloat(String(p.low_stock_threshold ?? 10));
+                          const isLow = available <= threshold;
+                          return (
+                            <tr key={p.id} className={isLow ? 'bg-amber-50/40' : ''}>
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-gray-900">{p.product?.name}</div>
+                                <div className="text-[11px] text-gray-500">
+                                  {p.variant ? `${p.variant.name} (${p.variant.unit_value} ${p.variant.unit})` : p.product?.unit}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 font-mono text-gray-600">{p.store_sku || p.product?.sku || '—'}</td>
+                              <td className="py-3 px-3 text-right font-bold text-gray-900">{physical.toFixed(2)}</td>
+                              <td className="py-3 px-3 text-right font-medium text-orange-600">
+                                {reserved > 0 ? reserved.toFixed(2) : '0.00'}
+                              </td>
+                              <td className="py-3 px-3 text-right font-black text-emerald-700">
+                                {available.toFixed(2)}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-gray-500">{threshold}</td>
+                              <td className="py-3 px-3 text-center">
+                                {available <= 0 ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                    Out of Stock
+                                  </span>
+                                ) : isLow ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-100 text-yellow-800">
+                                    Low Stock
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
+                                    In Stock
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
+                                <button
+                                  onClick={() => {
+                                    setShowAdjustModal(p);
+                                    setAdjustForm({
+                                      quantity_adjusted: 0,
+                                      adjustment_type: 'damaged',
+                                      reason: '',
+                                      batch_id: '',
+                                      unit_cost: parseFloat(String(p.selling_price)) * 0.8,
+                                    });
+                                  }}
+                                  className="text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded border border-blue-200"
+                                >
+                                  Adjust Stock
+                                </button>
+                                {branches.length > 1 && (
+                                  <button
+                                    onClick={() => {
+                                      setShowTransferModal(p);
+                                      setTransferForm({
+                                        dest_store_product_id: '',
+                                        quantity: 1,
+                                        reason: 'Inter-branch rebalance',
+                                      });
+                                    }}
+                                    className="text-[11px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded border border-purple-200"
+                                  >
+                                    Transfer Branch
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </div>
+            )}
+
+            {/* Sub-tab 2: Batches & Expiry Tracking */}
+            {invSubTab === 'batches' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Inventory Batches & Expiry Dates</h3>
+                    <p className="text-xs text-gray-500">Track shelf-life, batch numbers, manufacturing dates, and supplier provenance</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadBatches}>
+                    Refresh Batches
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Batch Number</th>
+                        <th className="py-3 px-3">Product Name</th>
+                        <th className="py-3 px-3">Supplier</th>
+                        <th className="py-3 px-3 text-right">Current Qty</th>
+                        <th className="py-3 px-3 text-right">Initial Qty</th>
+                        <th className="py-3 px-3 text-right">Unit Cost</th>
+                        <th className="py-3 px-3 text-center">Expiry Date</th>
+                        <th className="py-3 px-3 text-center">Batch Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {batches.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-gray-400">
+                            No inventory batches recorded yet. Batches are created automatically upon Goods Receipt (GRN).
+                          </td>
+                        </tr>
+                      ) : (
+                        batches.map((batch) => {
+                          const isExpired = batch.status === 'expired' || (batch.expiry_date && new Date(batch.expiry_date) < new Date());
+                          return (
+                            <tr key={batch.id} className={isExpired ? 'bg-red-50/50' : ''}>
+                              <td className="py-3 px-3 font-mono font-bold text-gray-900">{batch.batch_number}</td>
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-gray-900">{batch.store_product?.product?.name || 'Product'}</div>
+                                <div className="text-[11px] text-gray-400">
+                                  {batch.store_product?.variant?.name}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 text-gray-600">{batch.supplier?.name || 'Local Direct Sourcing'}</td>
+                              <td className="py-3 px-3 text-right font-black text-gray-900">{parseFloat(String(batch.current_quantity)).toFixed(2)}</td>
+                              <td className="py-3 px-3 text-right text-gray-500">{parseFloat(String(batch.initial_quantity)).toFixed(2)}</td>
+                              <td className="py-3 px-3 text-right font-mono">₹{parseFloat(String(batch.unit_cost_price || 0)).toFixed(2)}</td>
+                              <td className="py-3 px-3 text-center font-mono">
+                                {batch.expiry_date ? (
+                                  <span className={isExpired ? 'text-red-700 font-bold' : 'text-gray-700'}>
+                                    {batch.expiry_date}
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-400">Non-perishable</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                {isExpired ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                    Expired
+                                  </span>
+                                ) : batch.status === 'active' ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
+                                    Active
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-700 uppercase">
+                                    {batch.status}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 3: Immutable Stock Movements Ledger */}
+            {invSubTab === 'movements' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Immutable Stock Movements Ledger</h3>
+                    <p className="text-xs text-gray-500">Every single quantity change is audited with before/after balances and reference metadata</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadMovements}>
+                    Refresh Ledger
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Movement UUID / Time</th>
+                        <th className="py-3 px-3">Product Name</th>
+                        <th className="py-3 px-3">Type</th>
+                        <th className="py-3 px-3 text-right">Qty Change</th>
+                        <th className="py-3 px-3 text-center">Physical (Before → After)</th>
+                        <th className="py-3 px-3 text-center">Reserved (Before → After)</th>
+                        <th className="py-3 px-3">Reason / Reference</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {movements.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-400">
+                            No stock movements recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        movements.map((m) => {
+                          const qty = parseFloat(String(m.quantity));
+                          const isPositive = qty > 0;
+                          return (
+                            <tr key={m.id}>
+                              <td className="py-3 px-3 font-mono">
+                                <div className="text-gray-900 font-bold">{m.movement_uuid.slice(0, 13)}...</div>
+                                <div className="text-[10px] text-gray-400">{new Date(m.created_at).toLocaleString()}</div>
+                              </td>
+                              <td className="py-3 px-3 font-medium text-gray-900">
+                                {m.store_product?.product?.name || `Store Product #${m.store_product_id}`}
+                              </td>
+                              <td className="py-3 px-3">
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                  m.movement_type.includes('purchase') || m.movement_type === 'opening_stock'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : m.movement_type === 'direct_sale' || m.movement_type === 'reservation_commit'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : m.movement_type.includes('adjustment')
+                                    ? 'bg-orange-100 text-orange-800'
+                                    : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {m.movement_type.replace(/_/g, ' ')}
+                                </span>
+                              </td>
+                              <td className={`py-3 px-3 text-right font-black ${isPositive ? 'text-green-700' : 'text-red-700'}`}>
+                                {isPositive ? `+${qty.toFixed(2)}` : qty.toFixed(2)}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-gray-700">
+                                {parseFloat(String(m.physical_stock_before)).toFixed(2)} →{' '}
+                                <span className="font-bold text-gray-900">{parseFloat(String(m.physical_stock_after)).toFixed(2)}</span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-gray-500">
+                                {parseFloat(String(m.reserved_stock_before)).toFixed(2)} → {parseFloat(String(m.reserved_stock_after)).toFixed(2)}
+                              </td>
+                              <td className="py-3 px-3 text-gray-600 max-w-xs truncate">
+                                {m.reason || m.notes || m.reference_id || '—'}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 4: Low Stock Alerts */}
+            {invSubTab === 'low_stock' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Low Stock & Depleted Inventory</h3>
+                    <p className="text-xs text-gray-500">Products where available stock is below configured threshold</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadLowStock}>
+                    Refresh Low Stock
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Product Name</th>
+                        <th className="py-3 px-3 text-right">Physical Stock</th>
+                        <th className="py-3 px-3 text-right">Reserved</th>
+                        <th className="py-3 px-3 text-right">Available</th>
+                        <th className="py-3 px-3 text-center">Alert Threshold</th>
+                        <th className="py-3 px-3 text-center">Status</th>
+                        <th className="py-3 px-3 text-right">Quick Restock</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {lowStockItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-green-700 font-bold">
+                            ✓ All supermarket inventory levels are healthy and above minimum thresholds!
+                          </td>
+                        </tr>
+                      ) : (
+                        lowStockItems.map((item) => {
+                          const physical = parseFloat(String(item.physical_stock ?? 0));
+                          const reserved = parseFloat(String(item.reserved_stock ?? 0));
+                          const available = Math.max(0, physical - reserved);
+                          return (
+                            <tr key={item.id} className="bg-yellow-50/30">
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-gray-900">{item.product?.name}</div>
+                                <div className="text-[11px] text-gray-400">{item.variant?.name || item.product?.unit}</div>
+                              </td>
+                              <td className="py-3 px-3 text-right font-bold text-gray-800">{physical.toFixed(2)}</td>
+                              <td className="py-3 px-3 text-right text-orange-600">{reserved.toFixed(2)}</td>
+                              <td className="py-3 px-3 text-right font-black text-red-600">{available.toFixed(2)}</td>
+                              <td className="py-3 px-3 text-center font-mono font-bold text-gray-700">{item.low_stock_threshold}</td>
+                              <td className="py-3 px-3 text-center">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                  Low Stock
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-right space-x-2">
+                                <button
+                                  onClick={() => {
+                                    setShowAdjustModal(item);
+                                    setAdjustForm({
+                                      quantity_adjusted: 50,
+                                      adjustment_type: 'audit_surplus',
+                                      reason: 'Restocking adjustment',
+                                      batch_id: '',
+                                      unit_cost: parseFloat(String(item.selling_price)) * 0.8,
+                                    });
+                                  }}
+                                  className="text-[11px] font-bold text-[#14533D] bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded border border-emerald-300"
+                                >
+                                  + Adjust In
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setActiveTab('purchasing');
+                                    setPurchasingSubTab('orders');
+                                    setShowCreatePOModal(true);
+                                    loadSuppliers();
+                                  }}
+                                  className="text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded border border-blue-200"
+                                >
+                                  + Create PO
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* TAB 6: Purchasing & Suppliers (Phase 5) */}
+        {activeTab === 'purchasing' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#252B29]">Purchasing, Suppliers & Goods Receipt (GRN)</h2>
+                <p className="text-xs text-gray-500">
+                  Manage vendor procurement, issue purchase orders, and record goods received notes with batch generation.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    loadSuppliers();
+                    loadPurchaseOrders();
+                    loadGoodsReceipts();
+                  }}
+                >
+                  🔄 Refresh Data
+                </Button>
+              </div>
+            </div>
+
+            {/* Purchasing Sub-navigation Tabs */}
+            <div className="flex gap-2 border-b border-gray-200 pb-2 text-xs font-semibold">
+              <button
+                onClick={() => setPurchasingSubTab('suppliers')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  purchasingSubTab === 'suppliers'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Suppliers ({suppliers.length})
+              </button>
+              <button
+                onClick={() => {
+                  setPurchasingSubTab('orders');
+                  loadPurchaseOrders();
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  purchasingSubTab === 'orders'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Purchase Orders ({purchaseOrders.length})
+              </button>
+              <button
+                onClick={() => {
+                  setPurchasingSubTab('receipts');
+                  loadGoodsReceipts();
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  purchasingSubTab === 'receipts'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Goods Receipts / GRN ({goodsReceipts.length})
+              </button>
+            </div>
+
+            {/* Sub-tab 1: Suppliers */}
+            {purchasingSubTab === 'suppliers' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Registered Supermarket Suppliers</h3>
+                    <p className="text-xs text-gray-500">Local FMCG distributors, dairy unions, and agricultural producers in Odisha</p>
+                  </div>
+                  <Button size="sm" variant="primary" onClick={() => setShowAddSupplierModal(true)}>
+                    + Register Supplier
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Supplier Name</th>
+                        <th className="py-3 px-3">Contact Person</th>
+                        <th className="py-3 px-3">Contact Info</th>
+                        <th className="py-3 px-3">GSTIN</th>
+                        <th className="py-3 px-3">City / State</th>
+                        <th className="py-3 px-3 text-center">Payment Terms</th>
+                        <th className="py-3 px-3 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {suppliers.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-400">
+                            No suppliers registered yet. Click "+ Register Supplier" to onboard FMCG vendors.
+                          </td>
+                        </tr>
+                      ) : (
+                        suppliers.map((s) => (
+                          <tr key={s.id}>
+                            <td className="py-3 px-3 font-bold text-gray-900">{s.name}</td>
+                            <td className="py-3 px-3 text-gray-700">{s.contact_person || '—'}</td>
+                            <td className="py-3 px-3 text-gray-600">
+                              <div>{s.phone}</div>
+                              <div className="text-[11px] text-gray-400">{s.email}</div>
+                            </td>
+                            <td className="py-3 px-3 font-mono">{s.gstin || 'Unregistered'}</td>
+                            <td className="py-3 px-3 text-gray-700">{s.city}, {s.state}</td>
+                            <td className="py-3 px-3 text-center font-medium text-gray-700">{s.payment_terms_days} Days</td>
+                            <td className="py-3 px-3 text-center">
+                              {s.is_active ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
+                                  Active
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">
+                                  Inactive
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 2: Purchase Orders */}
+            {purchasingSubTab === 'orders' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Supermarket Purchase Orders</h3>
+                    <p className="text-xs text-gray-500">Draft, approve, and track incoming shipments from suppliers</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setShowCreatePOModal(true);
+                      loadSuppliers();
+                    }}
+                  >
+                    + Create Purchase Order
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">PO Number</th>
+                        <th className="py-3 px-3">Supplier</th>
+                        <th className="py-3 px-3">Branch</th>
+                        <th className="py-3 px-3 text-right">Total Amount (₹)</th>
+                        <th className="py-3 px-3 text-center">Status</th>
+                        <th className="py-3 px-3 text-center">Expected Delivery</th>
+                        <th className="py-3 px-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {purchaseOrders.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-400">
+                            No purchase orders created yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        purchaseOrders.map((po) => (
+                          <tr key={po.id}>
+                            <td className="py-3 px-3 font-mono font-bold text-gray-900">{po.po_number}</td>
+                            <td className="py-3 px-3 font-medium text-gray-800">{po.supplier?.name}</td>
+                            <td className="py-3 px-3 text-gray-600">{po.branch?.name || 'Main Branch'}</td>
+                            <td className="py-3 px-3 text-right font-black text-gray-900">
+                              ₹{parseFloat(String(po.total_amount)).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                po.status === 'received'
+                                  ? 'bg-green-100 text-green-800'
+                                  : po.status === 'issued'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : po.status === 'cancelled'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-yellow-100 text-yellow-800'
+                              }`}>
+                                {po.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono text-gray-600">
+                              {po.expected_delivery_date || 'Immediate'}
+                            </td>
+                            <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
+                              {po.status === 'draft' && (
+                                <>
+                                  <button
+                                    onClick={() => handleApprovePO(po.id)}
+                                    className="text-[11px] font-bold text-green-700 bg-green-50 hover:bg-green-100 px-2.5 py-1 rounded border border-green-300"
+                                  >
+                                    Approve & Issue
+                                  </button>
+                                  <button
+                                    onClick={() => handleCancelPO(po.id)}
+                                    className="text-[11px] font-bold text-red-600 hover:underline"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              )}
+                              {(po.status === 'issued' || po.status === 'partially_received') && (
+                                <button
+                                  onClick={() => {
+                                    setShowReceiveGRNModal(po);
+                                    setGrnForm({
+                                      invoice_number: `INV-${Date.now().toString().slice(-6)}`,
+                                      invoice_date: new Date().toISOString().split('T')[0],
+                                      received_notes: 'All items inspected and verified.',
+                                      items: (po.items || []).map((i) => ({
+                                        purchase_order_item_id: i.id,
+                                        store_product_id: i.store_product_id || 0,
+                                        quantity_received: parseFloat(String(i.quantity_ordered)),
+                                        unit_cost: parseFloat(String(i.unit_cost)),
+                                        batch_number: `BATCH-${Date.now().toString().slice(-6)}`,
+                                        mfg_date: new Date().toISOString().split('T')[0],
+                                        expiry_date: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                                      })),
+                                    });
+                                  }}
+                                  className="text-[11px] font-bold text-[#14533D] bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded border border-emerald-300"
+                                >
+                                  Receive Goods (GRN) →
+                                </button>
+                              )}
+                              {po.status === 'received' && (
+                                <span className="text-[11px] text-gray-500 font-medium">✓ Received in Warehouse</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 3: Goods Receipts Notes (GRN) */}
+            {purchasingSubTab === 'receipts' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Goods Received Notes (GRN)</h3>
+                    <p className="text-xs text-gray-500">Official proof of delivery, stock entry, and batch activation records</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={loadGoodsReceipts}>
+                    Refresh GRNs
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">GRN Number</th>
+                        <th className="py-3 px-3">PO Reference</th>
+                        <th className="py-3 px-3">Supplier</th>
+                        <th className="py-3 px-3">Invoice # & Date</th>
+                        <th className="py-3 px-3">Received At</th>
+                        <th className="py-3 px-3">Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {goodsReceipts.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-gray-400">
+                            No goods receipts logged yet. GRNs are created when receiving issued purchase orders.
+                          </td>
+                        </tr>
+                      ) : (
+                        goodsReceipts.map((grn) => (
+                          <tr key={grn.id}>
+                            <td className="py-3 px-3 font-mono font-bold text-emerald-800">{grn.grn_number}</td>
+                            <td className="py-3 px-3 font-mono text-gray-700">{grn.purchase_order?.po_number || `PO #${grn.purchase_order_id}`}</td>
+                            <td className="py-3 px-3 font-medium text-gray-800">{grn.supplier?.name}</td>
+                            <td className="py-3 px-3 text-gray-600 font-mono">
+                              <div>{grn.invoice_number || '—'}</div>
+                              <div className="text-[10px] text-gray-400">{grn.invoice_date}</div>
+                            </td>
+                            <td className="py-3 px-3 text-gray-700">{new Date(grn.received_at).toLocaleDateString()}</td>
+                            <td className="py-3 px-3 text-gray-600 max-w-xs truncate">{grn.received_notes || '—'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
           </div>
         )}
 
@@ -1790,6 +3016,464 @@ export default function StoreApp() {
                   disabled={Number(editForm.selling_price) > Number(editForm.mrp)}
                 >
                   Update Price
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 5: Stock Adjustment Modal */}
+        {showAdjustModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowAdjustModal(null)}
+            title={`Stock Adjustment: ${showAdjustModal.product?.name}`}
+          >
+            <form onSubmit={handleStockAdjustment} className="space-y-4 text-xs">
+              <div className="p-3 bg-gray-50 rounded-lg border">
+                <div className="font-bold text-gray-900">{showAdjustModal.product?.name}</div>
+                <div className="text-[11px] text-gray-500 mt-1">
+                  Current Physical Stock: <span className="font-bold text-gray-900">{parseFloat(String(showAdjustModal.physical_stock ?? 0)).toFixed(2)} units</span> | Reserved: {parseFloat(String(showAdjustModal.reserved_stock ?? 0)).toFixed(2)}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-bold mb-1">Adjustment Type *</label>
+                <select
+                  value={adjustForm.adjustment_type}
+                  onChange={(e) => setAdjustForm({ ...adjustForm, adjustment_type: e.target.value })}
+                  className="w-full border rounded-lg p-2 text-xs bg-white"
+                >
+                  <option value="damaged">Damaged Stock (Write-off decrease)</option>
+                  <option value="expired">Expired Stock (Write-off decrease)</option>
+                  <option value="theft_loss">Theft / Unexplained Loss (Decrease)</option>
+                  <option value="audit_shortage">Audit Shortage (Decrease)</option>
+                  <option value="audit_surplus">Audit Surplus (Discovered stock increase)</option>
+                  <option value="customer_return">Customer Return (Restock increase)</option>
+                  <option value="supplier_return">Return to Supplier (Decrease)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Quantity to Adjust *"
+                  type="number"
+                  step="0.01"
+                  required
+                  placeholder="e.g. 5"
+                  value={adjustForm.quantity_adjusted}
+                  onChange={(e) => setAdjustForm({ ...adjustForm, quantity_adjusted: parseFloat(e.target.value) || 0 })}
+                />
+                <Input
+                  label="Unit Cost (₹, optional)"
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 45.00"
+                  value={adjustForm.unit_cost}
+                  onChange={(e) => setAdjustForm({ ...adjustForm, unit_cost: parseFloat(e.target.value) || 0 })}
+                />
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-bold mb-1">Reason / Audit Trail Notes *</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={adjustForm.reason}
+                  onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
+                  placeholder="e.g. Physical inventory count verified on Shelf B-3; package burst during handling."
+                  className="w-full border rounded-lg p-2 text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAdjustModal(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Commit Stock Adjustment
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 5: Inter-Branch Stock Transfer Modal */}
+        {showTransferModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowTransferModal(null)}
+            title={`Transfer Stock: ${showTransferModal.product?.name}`}
+          >
+            <form onSubmit={handleStockTransfer} className="space-y-4 text-xs">
+              <div className="p-3 bg-gray-50 rounded-lg border">
+                <div className="font-bold text-gray-900">{showTransferModal.product?.name}</div>
+                <div className="text-[11px] text-gray-500 mt-1">
+                  Source Physical Stock: <span className="font-bold text-gray-900">{parseFloat(String(showTransferModal.physical_stock ?? 0)).toFixed(2)} units</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-gray-700 font-bold mb-1">Destination Branch Product ID *</label>
+                <input
+                  type="number"
+                  required
+                  placeholder="Destination StoreProduct ID"
+                  value={transferForm.dest_store_product_id}
+                  onChange={(e) => setTransferForm({ ...transferForm, dest_store_product_id: e.target.value })}
+                  className="w-full border rounded-lg p-2 text-xs bg-white"
+                />
+                <span className="text-[11px] text-gray-400">ID of the corresponding listing at the receiving branch</span>
+              </div>
+
+              <Input
+                label="Transfer Quantity *"
+                type="number"
+                step="0.01"
+                required
+                value={transferForm.quantity}
+                onChange={(e) => setTransferForm({ ...transferForm, quantity: parseFloat(e.target.value) || 0 })}
+              />
+
+              <Input
+                label="Transfer Reason"
+                value={transferForm.reason}
+                onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })}
+              />
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowTransferModal(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Confirm Transfer
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 5: Register Supplier Modal */}
+        {showAddSupplierModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowAddSupplierModal(false)}
+            title="Register New Supermarket Supplier"
+            maxWidth="lg"
+          >
+            <form onSubmit={handleCreateSupplier} className="space-y-3 text-xs">
+              <Input
+                label="Supplier Business Name *"
+                required
+                placeholder="e.g. OMFED Dairy Federation / ITC Eastern Hub"
+                value={supplierForm.name}
+                onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Contact Person Name"
+                  placeholder="e.g. Ramesh Nayak"
+                  value={supplierForm.contact_person}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, contact_person: e.target.value })}
+                />
+                <Input
+                  label="GSTIN"
+                  placeholder="21AAAAA0000A1Z5"
+                  value={supplierForm.gstin}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, gstin: e.target.value.toUpperCase() })}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Phone Number *"
+                  required
+                  value={supplierForm.phone}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })}
+                />
+                <Input
+                  label="Email Address"
+                  type="email"
+                  placeholder="supplier@vendor.com"
+                  value={supplierForm.email}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })}
+                />
+              </div>
+              <Input
+                label="Street Address"
+                value={supplierForm.address}
+                onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })}
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <Input
+                  label="City"
+                  value={supplierForm.city}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, city: e.target.value })}
+                />
+                <Input
+                  label="State"
+                  value={supplierForm.state}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, state: e.target.value })}
+                />
+                <Input
+                  label="Credit Days"
+                  type="number"
+                  value={supplierForm.payment_terms_days}
+                  onChange={(e) => setSupplierForm({ ...supplierForm, payment_terms_days: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddSupplierModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Save Supplier
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 5: Create Purchase Order Modal */}
+        {showCreatePOModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowCreatePOModal(false)}
+            title="Create Purchase Order (PO)"
+            maxWidth="lg"
+          >
+            <form onSubmit={handleCreatePO} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Select Supplier *</label>
+                  <select
+                    value={poForm.supplier_id}
+                    required
+                    onChange={(e) => setPoForm({ ...poForm, supplier_id: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">-- Choose Supplier --</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-gray-700 font-bold mb-1">Receiving Branch</label>
+                  <select
+                    value={poForm.branch_id}
+                    onChange={(e) => setPoForm({ ...poForm, branch_id: e.target.value })}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">Main Branch</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Expected Delivery Date"
+                  type="date"
+                  value={poForm.expected_delivery_date}
+                  onChange={(e) => setPoForm({ ...poForm, expected_delivery_date: e.target.value })}
+                />
+                <Input
+                  label="Internal PO Notes"
+                  placeholder="e.g. Regular weekly replenishment"
+                  value={poForm.notes}
+                  onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })}
+                />
+              </div>
+
+              <div className="border rounded-xl p-3 bg-gray-50 space-y-3">
+                <div className="font-bold text-gray-900">PO Line Item</div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-1">Select Product to Order *</label>
+                  <select
+                    value={poForm.items[0]?.store_product_id || ''}
+                    required
+                    onChange={(e) => {
+                      const spId = Number(e.target.value);
+                      const sp = storeProducts.find((p) => p.id === spId);
+                      if (sp) {
+                        const newItems = [...poForm.items];
+                        newItems[0] = {
+                          ...newItems[0],
+                          store_product_id: String(sp.id),
+                          product_id: String(sp.product_id),
+                          product_variant_id: sp.product_variant_id ? String(sp.product_variant_id) : '',
+                          unit_cost: parseFloat(String(sp.selling_price)) * 0.75,
+                        };
+                        setPoForm({ ...poForm, items: newItems });
+                      }
+                    }}
+                    className="w-full border rounded-lg p-2 text-xs bg-white"
+                  >
+                    <option value="">-- Choose Product from Inventory --</option>
+                    {storeProducts.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.product?.name} ({sp.variant?.name || sp.product?.unit}) — Selling: ₹{sp.selling_price}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <Input
+                    label="Order Quantity *"
+                    type="number"
+                    step="1"
+                    required
+                    value={poForm.items[0]?.quantity_ordered}
+                    onChange={(e) => {
+                      const newItems = [...poForm.items];
+                      newItems[0].quantity_ordered = parseFloat(e.target.value) || 0;
+                      setPoForm({ ...poForm, items: newItems });
+                    }}
+                  />
+                  <Input
+                    label="Unit Cost (₹) *"
+                    type="number"
+                    step="0.01"
+                    required
+                    value={poForm.items[0]?.unit_cost}
+                    onChange={(e) => {
+                      const newItems = [...poForm.items];
+                      newItems[0].unit_cost = parseFloat(e.target.value) || 0;
+                      setPoForm({ ...poForm, items: newItems });
+                    }}
+                  />
+                  <div className="pt-5 text-right">
+                    <span className="text-xs text-gray-500">Estimated Total:</span>
+                    <div className="font-bold text-base text-gray-900">
+                      ₹{((poForm.items[0]?.quantity_ordered || 0) * (poForm.items[0]?.unit_cost || 0)).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowCreatePOModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Create Purchase Order
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 5: Goods Receipt Note (GRN) Modal */}
+        {showReceiveGRNModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowReceiveGRNModal(null)}
+            title={`Receive Goods (GRN) for ${showReceiveGRNModal.po_number}`}
+            maxWidth="lg"
+          >
+            <form onSubmit={handleCreateGRN} className="space-y-4 text-xs">
+              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                <div className="font-bold text-emerald-950">
+                  PO: {showReceiveGRNModal.po_number} • Supplier: {showReceiveGRNModal.supplier?.name}
+                </div>
+                <div className="text-[11px] text-emerald-800 mt-1">
+                  Receiving goods will increment physical inventory, generate batch tracking records, and update the PO status.
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Vendor Invoice Number *"
+                  required
+                  placeholder="e.g. INV-2026-904"
+                  value={grnForm.invoice_number}
+                  onChange={(e) => setGrnForm({ ...grnForm, invoice_number: e.target.value })}
+                />
+                <Input
+                  label="Invoice Date *"
+                  type="date"
+                  required
+                  value={grnForm.invoice_date}
+                  onChange={(e) => setGrnForm({ ...grnForm, invoice_date: e.target.value })}
+                />
+              </div>
+
+              <Input
+                label="Delivery / Inspection Notes"
+                value={grnForm.received_notes}
+                onChange={(e) => setGrnForm({ ...grnForm, received_notes: e.target.value })}
+              />
+
+              <div className="border rounded-xl p-3 bg-gray-50 space-y-3">
+                <div className="font-bold text-gray-900">Batch & Expiry Setup for Received Items</div>
+                {grnForm.items.map((item, idx) => (
+                  <div key={idx} className="p-2 bg-white rounded-lg border space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        label="Quantity Received *"
+                        type="number"
+                        step="0.01"
+                        required
+                        value={item.quantity_received}
+                        onChange={(e) => {
+                          const updated = [...grnForm.items];
+                          updated[idx].quantity_received = parseFloat(e.target.value) || 0;
+                          setGrnForm({ ...grnForm, items: updated });
+                        }}
+                      />
+                      <Input
+                        label="Batch Number *"
+                        required
+                        placeholder="e.g. BATCH-2026-UFM"
+                        value={item.batch_number}
+                        onChange={(e) => {
+                          const updated = [...grnForm.items];
+                          updated[idx].batch_number = e.target.value.toUpperCase();
+                          setGrnForm({ ...grnForm, items: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        label="Manufacturing Date"
+                        type="date"
+                        value={item.mfg_date}
+                        onChange={(e) => {
+                          const updated = [...grnForm.items];
+                          updated[idx].mfg_date = e.target.value;
+                          setGrnForm({ ...grnForm, items: updated });
+                        }}
+                      />
+                      <Input
+                        label="Expiry Date *"
+                        type="date"
+                        required
+                        value={item.expiry_date}
+                        onChange={(e) => {
+                          const updated = [...grnForm.items];
+                          updated[idx].expiry_date = e.target.value;
+                          setGrnForm({ ...grnForm, items: updated });
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowReceiveGRNModal(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm" isLoading={actionLoading}>
+                  Confirm Goods Receipt & Increment Stock
                 </Button>
               </div>
             </form>

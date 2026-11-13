@@ -475,6 +475,10 @@ export interface StoreProduct {
   product_variant_id?: number | null;
   selling_price: number | string;
   mrp: number | string;
+  physical_stock?: number | string;
+  reserved_stock?: number | string;
+  low_stock_threshold?: number | string;
+  available_stock?: number | string;
   discount_percentage: number | string;
   stock_status: StockStatus;
   is_available: boolean;
@@ -488,4 +492,248 @@ export interface StoreProduct {
   created_at?: string;
   updated_at?: string;
 }
+
+// ----------------------------------------------------
+// PHASE 5: INVENTORY & PURCHASING MANAGEMENT TYPES
+// ----------------------------------------------------
+
+export interface Supplier {
+  id: number;
+  uuid: string;
+  store_id?: number | null;
+  name: string;
+  contact_person?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  district?: string | null;
+  state?: string;
+  pincode?: string | null;
+  gstin?: string | null;
+  pan_number?: string | null;
+  fssai_number?: string | null;
+  payment_terms_days: number;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  bank_ifsc?: string | null;
+  outstanding_balance?: number | string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'submitted'
+  | 'approved'
+  | 'ordered'
+  | 'partially_received'
+  | 'received'
+  | 'cancelled';
+
+export interface PurchaseOrderItem {
+  id: number;
+  purchase_order_id: number;
+  product_id: number;
+  product_variant_id?: number | null;
+  store_product_id?: number | null;
+  quantity_ordered: number | string;
+  quantity_received: number | string;
+  unit_cost: number | string;
+  tax_rate: number | string;
+  tax_amount: number | string;
+  total_cost: number | string;
+  product?: Product;
+  variant?: ProductVariant | null;
+}
+
+export interface PurchaseOrder {
+  id: number;
+  uuid: string;
+  po_number: string;
+  store_id: number;
+  branch_id?: number | null;
+  supplier_id: number;
+  status: PurchaseOrderStatus;
+  subtotal: number | string;
+  tax_amount: number | string;
+  grand_total: number | string;
+  payment_status: 'pending' | 'partial' | 'paid' | 'waived';
+  amount_paid: number | string;
+  expected_delivery_date?: string | null;
+  notes?: string | null;
+  created_by?: number | null;
+  approved_by?: number | null;
+  approved_at?: string | null;
+  supplier?: Supplier;
+  branch?: StoreBranch | null;
+  items?: PurchaseOrderItem[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface GoodsReceiptItem {
+  id: number;
+  goods_receipt_id: number;
+  purchase_order_item_id?: number | null;
+  product_id: number;
+  product_variant_id?: number | null;
+  store_product_id?: number | null;
+  quantity_received: number | string;
+  quantity_rejected: number | string;
+  rejection_reason?: string | null;
+  unit_cost: number | string;
+  batch_number?: string | null;
+  manufacturing_date?: string | null;
+  expiry_date?: string | null;
+  product?: Product;
+  variant?: ProductVariant | null;
+}
+
+export interface GoodsReceipt {
+  id: number;
+  uuid: string;
+  grn_number: string;
+  purchase_order_id?: number | null;
+  store_id: number;
+  branch_id?: number | null;
+  supplier_id: number;
+  received_by: number;
+  received_at: string;
+  invoice_number?: string | null;
+  invoice_date?: string | null;
+  invoice_amount?: number | string | null;
+  status: 'pending' | 'verified' | 'rejected';
+  notes?: string | null;
+  supplier?: Supplier;
+  purchase_order?: PurchaseOrder | null;
+  items?: GoodsReceiptItem[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface InventoryBatch {
+  id: number;
+  uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  store_product_id: number;
+  product_id: number;
+  product_variant_id?: number | null;
+  goods_receipt_id?: number | null;
+  batch_number: string;
+  quantity_received: number | string;
+  current_quantity: number | string;
+  cost_price: number | string;
+  mrp: number | string;
+  manufacturing_date?: string | null;
+  expiry_date?: string | null;
+  is_expired: boolean;
+  status: 'active' | 'depleted' | 'quarantined' | 'expired';
+  product?: Product;
+  variant?: ProductVariant | null;
+  store_product?: StoreProduct;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StockReservation {
+  id: number;
+  uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  store_product_id: number;
+  batch_id?: number | null;
+  quantity: number | string;
+  reference_type: string;
+  reference_id?: string | null;
+  status: 'active' | 'committed' | 'released' | 'expired';
+  reserved_at: string;
+  expires_at?: string | null;
+}
+
+export type StockAdjustmentType =
+  | 'opening_stock'
+  | 'damaged'
+  | 'expired'
+  | 'audit_reconciliation'
+  | 'returned_by_customer'
+  | 'returned_to_supplier'
+  | 'theft_or_loss'
+  | 'correction';
+
+export interface StockAdjustment {
+  id: number;
+  uuid: string;
+  adjustment_number: string;
+  store_id: number;
+  branch_id?: number | null;
+  store_product_id: number;
+  batch_id?: number | null;
+  adjustment_type: StockAdjustmentType;
+  quantity_before: number | string;
+  quantity_adjusted: number | string;
+  quantity_after: number | string;
+  unit_cost: number | string;
+  reason: string;
+  adjusted_by: number;
+  created_at?: string;
+  store_product?: StoreProduct;
+}
+
+export type InventoryMovementType =
+  | 'purchase_in'
+  | 'opening_stock'
+  | 'pos_sale'
+  | 'online_sale'
+  | 'stock_reservation'
+  | 'reservation_release'
+  | 'reservation_commit'
+  | 'adjustment_add'
+  | 'adjustment_subtract'
+  | 'transfer_out'
+  | 'transfer_in'
+  | 'customer_return'
+  | 'supplier_return';
+
+export interface InventoryMovement {
+  id: number;
+  uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  store_product_id: number;
+  batch_id?: number | null;
+  movement_type: InventoryMovementType;
+  quantity: number | string;
+  direction: 'in' | 'out';
+  physical_stock_before: number | string;
+  physical_stock_after: number | string;
+  reserved_stock_before: number | string;
+  reserved_stock_after: number | string;
+  available_stock_before: number | string;
+  available_stock_after: number | string;
+  unit_cost: number | string;
+  reference_type?: string | null;
+  reference_id?: string | null;
+  user_id?: number | null;
+  notes?: string | null;
+  created_at: string;
+  store_product?: StoreProduct;
+  user?: User | null;
+  batch?: InventoryBatch | null;
+}
+
+export interface InventoryOverview {
+  total_skus: number;
+  total_physical_stock: number;
+  total_reserved_stock: number;
+  total_available_stock: number;
+  in_stock_count: number;
+  low_stock_count: number;
+  out_of_stock_count: number;
+  expiring_batches_count: number;
+  total_stock_value: number;
+}
+
 

@@ -155,6 +155,29 @@ pnpm build
 
 ---
 
+## 📦 Phase 5 Inventory, Batch Tracking & Purchasing Module
+
+### 1. Database Architecture
+- **`suppliers`**: Regional and national FMCG vendor directory (OMFED Dairy, ITC Eastern Hub, Koraput Tribal Agro) with contact details, GSTIN, payment terms days, and status.
+- **`purchase_orders`**: Purchase orders with complete lifecycle (`draft`, `issued`, `partially_received`, `received`, `cancelled`), subtotal, tax, and delivery schedules.
+- **`purchase_order_items`**: Line items tracking ordered quantity, received quantity, and unit cost price.
+- **`goods_receipts`**: Goods Received Notes (GRN) logging vendor invoice number, invoice date, and receipt audit notes.
+- **`goods_receipt_items`**: Line items linking received quantities to generated inventory batches.
+- **`inventory_batches`**: Lot-level tracking with batch numbers, manufacturing dates, expiration dates, unit cost prices, and status (`active`, `exhausted`, `expired`, `damaged`, `quarantine`).
+- **`stock_reservations`**: 15-minute checkout cart locks preventing overselling during online shopping.
+- **`stock_adjustments`**: Formal adjustment write-offs (`damaged`, `expired`, `theft_loss`, `audit_shortage`, `audit_surplus`, `customer_return`, `supplier_return`).
+- **`inventory_movements`**: Immutable audit ledger recording before/after balances for physical and reserved stock.
+- **`store_products` columns**: `physical_stock`, `reserved_stock`, `low_stock_threshold`.
+
+### 2. Core Stock Calculation & Concurrency Guarantee
+- **Critical Stock Formula**:
+  $$\text{Available Stock} = \text{Physical Stock} - \text{Reserved Stock}$$
+- **Atomic Transactions & Row Locking**: All online reservations, POS offline scans, and stock adjustments execute inside `DB::transaction` with `lockForUpdate()`.
+- **Unified Inventory Ledger**: POS in-store checkout scanners and online shopping carts mutate the exact same physical/reserved balances.
+- **Automated Batch Expiry & Low-Stock Alerts**: Batches expiring within 30 days trigger warnings, while products falling below `low_stock_threshold` trigger automated procurement prompts.
+
+---
+
 ## 🔐 Demo User Accounts
 
 | Role | Portal | Email | Password |

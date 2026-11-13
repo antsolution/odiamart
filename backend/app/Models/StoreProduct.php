@@ -22,6 +22,9 @@ class StoreProduct extends Model
         'branch_id',
         'selling_price',
         'mrp',
+        'physical_stock',
+        'reserved_stock',
+        'low_stock_threshold',
         'discount_percentage',
         'store_sku',
         'store_barcode',
@@ -35,11 +38,21 @@ class StoreProduct extends Model
     protected $casts = [
         'selling_price' => 'decimal:2',
         'mrp' => 'decimal:2',
+        'physical_stock' => 'decimal:2',
+        'reserved_stock' => 'decimal:2',
+        'low_stock_threshold' => 'decimal:2',
         'discount_percentage' => 'decimal:2',
         'is_available' => 'boolean',
         'is_visible' => 'boolean',
         'is_featured' => 'boolean',
     ];
+
+    protected $appends = ['available_stock'];
+
+    public function getAvailableStockAttribute(): float
+    {
+        return round(max(0, (float) $this->physical_stock - (float) $this->reserved_stock), 2);
+    }
 
     protected static function boot()
     {
@@ -79,6 +92,26 @@ class StoreProduct extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(StoreBranch::class, 'branch_id');
+    }
+
+    public function batches()
+    {
+        return $this->hasMany(InventoryBatch::class, 'store_product_id');
+    }
+
+    public function movements()
+    {
+        return $this->hasMany(InventoryMovement::class, 'store_product_id');
+    }
+
+    public function reservations()
+    {
+        return $this->hasMany(StockReservation::class, 'store_product_id');
+    }
+
+    public function adjustments()
+    {
+        return $this->hasMany(StockAdjustment::class, 'store_product_id');
     }
 
     public function scopeAvailable($query)

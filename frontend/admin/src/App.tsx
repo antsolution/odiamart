@@ -38,8 +38,14 @@ export default function AdminApp() {
   const [docRejectReason, setDocRejectReason] = useState('');
 
   // Tabs
-  const [activeTab, setActiveTab] = useState<'stores' | 'catalogue' | 'commissions' | 'audit'>('stores');
+  const [activeTab, setActiveTab] = useState<'stores' | 'catalogue' | 'inventory' | 'commissions' | 'audit'>('stores');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  // Phase 5: Marketplace Inventory & Exception Reports State
+  const [adminInvOverview, setAdminInvOverview] = useState<any | null>(null);
+  const [adminExceptions, setAdminExceptions] = useState<any | null>(null);
+  const [invLoading, setInvLoading] = useState(false);
+  const [invSubTab, setInvSubTab] = useState<'overview' | 'expiring' | 'store_health' | 'write_offs'>('overview');
 
   // Phase 4: Master Catalogue State
   const [categories, setCategories] = useState<Category[]>([]);
@@ -453,6 +459,27 @@ export default function AdminApp() {
     }
   };
 
+  // Phase 5: Admin Marketplace Inventory
+  const loadAdminInventory = async () => {
+    setInvLoading(true);
+    try {
+      const [overviewRes, exceptionsRes] = await Promise.all([
+        apiClient.admin.getInventoryOverview(),
+        apiClient.admin.getInventoryExceptionReports(),
+      ]);
+      if (overviewRes.success) {
+        setAdminInvOverview(overviewRes.data);
+      }
+      if (exceptionsRes.success) {
+        setAdminExceptions(exceptionsRes.data);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setInvLoading(false);
+    }
+  };
+
   if (!user) {
     return (
       <div className="min-h-screen bg-gray-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
@@ -607,6 +634,20 @@ export default function AdminApp() {
             }`}
           >
             Master Catalogue ({products.length})
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('inventory');
+              loadAdminInventory();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'inventory'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Marketplace Stock & Exceptions
           </button>
 
           {hasCommissionPerm && (
@@ -990,6 +1031,299 @@ export default function AdminApp() {
                   </Card>
                 ))}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Phase 5: Marketplace Inventory & Exception Reports Tab */}
+        {activeTab === 'inventory' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#252B29]">Marketplace Inventory & Exception Governance</h2>
+                <p className="text-xs text-gray-500">
+                  Platform-wide inventory oversight across all onboarded Odisha supermarkets, stock availability, batch expiry monitoring, and loss write-offs.
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={loadAdminInventory} isLoading={invLoading}>
+                🔄 Refresh Marketplace Stock
+              </Button>
+            </div>
+
+            {/* 4 Primary Marketplace KPI Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Card className="border-l-4 border-l-blue-600">
+                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Physical Stock</span>
+                <div className="text-2xl font-black text-gray-900 mt-1">
+                  {parseFloat(String(adminInvOverview?.total_physical_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">Across all supermarkets & branches</p>
+              </Card>
+
+              <Card className="border-l-4 border-l-orange-500">
+                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Reserved Stock</span>
+                <div className="text-2xl font-black text-orange-600 mt-1">
+                  {parseFloat(String(adminInvOverview?.total_reserved_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">Held in customer checkout carts</p>
+              </Card>
+
+              <Card className="border-l-4 border-l-emerald-600">
+                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Available for Sale</span>
+                <div className="text-2xl font-black text-emerald-700 mt-1">
+                  {parseFloat(String(adminInvOverview?.total_available_units ?? 0)).toLocaleString()} <span className="text-xs font-normal text-gray-400">units</span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">Physical − Reserved stock</p>
+              </Card>
+
+              <Card className="border-l-4 border-l-purple-600">
+                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Inventory Valuation (MRP)</span>
+                <div className="text-2xl font-black text-purple-700 mt-1">
+                  ₹{parseFloat(String(adminInvOverview?.total_inventory_valuation_mrp ?? 0)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">{adminInvOverview?.total_tracked_listings ?? 0} store listings</p>
+              </Card>
+            </div>
+
+            {/* Exception Badges / Mini Cards */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-gray-500">Supermarket Stores</div>
+                  <div className="text-lg font-black text-gray-800">{adminInvOverview?.total_supermarkets ?? 0}</div>
+                </div>
+                <span className="text-2xl">🏪</span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/30 shadow-sm flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-amber-800">Expiring in 30 Days</div>
+                  <div className="text-lg font-black text-amber-700">{adminInvOverview?.expiring_soon_batches ?? 0}</div>
+                </div>
+                <span className="text-2xl">⏳</span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-red-200 bg-red-50/30 shadow-sm flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-red-800">Expired Batches</div>
+                  <div className="text-lg font-black text-red-700">{adminInvOverview?.expired_batches ?? 0}</div>
+                </div>
+                <span className="text-2xl">⚠️</span>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-yellow-200 bg-yellow-50/30 shadow-sm flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-yellow-800">Low Stock SKUs</div>
+                  <div className="text-lg font-black text-yellow-700">{adminInvOverview?.low_stock_listings ?? 0}</div>
+                </div>
+                <span className="text-2xl">🔔</span>
+              </div>
+            </div>
+
+            {/* Sub-navigation Tabs */}
+            <div className="flex gap-2 border-b border-gray-200 pb-2 text-xs font-semibold">
+              <button
+                onClick={() => setInvSubTab('overview')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'overview'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Store Stock Health ({adminExceptions?.store_inventory_health?.length ?? 0} Supermarkets)
+              </button>
+              <button
+                onClick={() => setInvSubTab('expiring')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'expiring'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Perishable Expiry Alert ({adminExceptions?.expiring_batches?.length ?? 0} Batches)
+              </button>
+              <button
+                onClick={() => setInvSubTab('write_offs')}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  invSubTab === 'write_offs'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                Damage & Shrinkage Audit ({adminExceptions?.recent_damage_and_losses?.length ?? 0} Write-offs)
+              </button>
+            </div>
+
+            {/* Sub-tab 1: Store Stock Health */}
+            {invSubTab === 'overview' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="font-bold text-sm text-[#252B29]">Supermarket Inventory Health & Stock Levels</h3>
+                  <span className="text-xs text-gray-500">Live operational status</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Supermarket Name</th>
+                        <th className="py-3 px-3">Location</th>
+                        <th className="py-3 px-3 text-right">Active Listings</th>
+                        <th className="py-3 px-3 text-right">Physical Units</th>
+                        <th className="py-3 px-3 text-center">Out of Stock</th>
+                        <th className="py-3 px-3 text-center">Low Stock Alert</th>
+                        <th className="py-3 px-3 text-center">Inventory Health</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(adminExceptions?.store_inventory_health || []).map((s: any) => {
+                        const outOfStock = Number(s.out_of_stock_count || 0);
+                        const lowStock = Number(s.low_stock_count || 0);
+                        const isAttention = outOfStock > 0 || lowStock > 3;
+                        return (
+                          <tr key={s.store_id} className={isAttention ? 'bg-amber-50/20' : ''}>
+                            <td className="py-3 px-3 font-bold text-gray-900">{s.store_name}</td>
+                            <td className="py-3 px-3 text-gray-600">{s.town}, Odisha</td>
+                            <td className="py-3 px-3 text-right font-medium text-gray-700">{s.total_store_products}</td>
+                            <td className="py-3 px-3 text-right font-black text-gray-900">
+                              {parseFloat(String(s.total_physical_stock || 0)).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-center font-bold text-red-600">{outOfStock}</td>
+                            <td className="py-3 px-3 text-center font-bold text-yellow-600">{lowStock}</td>
+                            <td className="py-3 px-3 text-center">
+                              {isAttention ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                  ⚠️ Attention Needed
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
+                                  ✓ Stock Healthy
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 2: Perishable Expiry Alert */}
+            {invSubTab === 'expiring' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Perishable Batch Expiry Tracking</h3>
+                    <p className="text-xs text-gray-500">Batches expiring within 30 days or already expired across Odisha supermarkets</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Batch Number</th>
+                        <th className="py-3 px-3">Supermarket</th>
+                        <th className="py-3 px-3">Product Name</th>
+                        <th className="py-3 px-3 text-right">Current Qty</th>
+                        <th className="py-3 px-3 text-center">Expiry Date</th>
+                        <th className="py-3 px-3 text-center">Expiry Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(adminExceptions?.expiring_batches || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-green-700 font-bold">
+                            ✓ No expiring batches in the marketplace. All products have healthy shelf-life!
+                          </td>
+                        </tr>
+                      ) : (
+                        (adminExceptions?.expiring_batches || []).map((b: any) => {
+                          const isExpired = new Date(b.expiry_date) < new Date();
+                          return (
+                            <tr key={b.id} className={isExpired ? 'bg-red-50/50' : 'bg-amber-50/30'}>
+                              <td className="py-3 px-3 font-mono font-bold text-gray-900">{b.batch_number}</td>
+                              <td className="py-3 px-3 font-medium text-gray-800">{b.store_name}</td>
+                              <td className="py-3 px-3">{b.product_name}</td>
+                              <td className="py-3 px-3 text-right font-black text-gray-900">
+                                {parseFloat(String(b.current_quantity)).toFixed(2)}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono font-bold text-gray-700">{b.expiry_date}</td>
+                              <td className="py-3 px-3 text-center">
+                                {isExpired ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                    EXPIRED
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                    EXPIRING SOON
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            {/* Sub-tab 3: Damage & Shrinkage Write-Offs */}
+            {invSubTab === 'write_offs' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#252B29]">Damage, Shrinkage & Audit Write-Offs</h3>
+                    <p className="text-xs text-gray-500">Recent manual adjustments resulting in inventory deductions</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="py-3 px-3">Date</th>
+                        <th className="py-3 px-3">Supermarket</th>
+                        <th className="py-3 px-3">Product Name</th>
+                        <th className="py-3 px-3">Adjustment Type</th>
+                        <th className="py-3 px-3 text-right">Qty Deducted</th>
+                        <th className="py-3 px-3 text-right">Value (₹)</th>
+                        <th className="py-3 px-3">Audit Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(adminExceptions?.recent_damage_and_losses || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-gray-400">
+                            No damage or loss write-offs recorded in the last 30 days.
+                          </td>
+                        </tr>
+                      ) : (
+                        (adminExceptions?.recent_damage_and_losses || []).map((adj: any) => (
+                          <tr key={adj.id}>
+                            <td className="py-3 px-3 font-mono text-gray-500">{new Date(adj.created_at).toLocaleDateString()}</td>
+                            <td className="py-3 px-3 font-medium text-gray-900">{adj.store_name}</td>
+                            <td className="py-3 px-3 font-bold text-gray-800">{adj.product_name}</td>
+                            <td className="py-3 px-3">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-orange-100 text-orange-800 uppercase">
+                                {adj.adjustment_type.replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right font-black text-red-600">
+                              -{parseFloat(String(adj.quantity_adjusted)).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-gray-700">
+                              ₹{parseFloat(String(adj.total_cost || 0)).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-gray-600 max-w-xs truncate">{adj.reason}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
             )}
           </div>
         )}
