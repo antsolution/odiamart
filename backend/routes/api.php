@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductControlle
 use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\Store\DashboardController as StoreDashboardController;
@@ -328,5 +329,40 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:catalog.view,inventory.view');
             Route::get('/inventory/exception-reports', [AdminInventoryController::class, 'exceptionReports'])
                 ->middleware('permission:catalog.view,inventory.view');
+        });
+
+    // POS Terminal Endpoints (Cashier, Store Owner, Store Manager, Super Admin)
+    Route::prefix('pos')
+        ->middleware(['auth:sanctum', 'role:cashier,store_owner,store_manager,super_admin'])
+        ->group(function () {
+            // Products catalog for Dexie.js offline caching & search
+            Route::get('/products', [PosController::class, 'getProducts'])
+                ->middleware('permission:catalog.view');
+
+            // Shift Management & Cash Reconciliation
+            Route::get('/shifts/current', [PosController::class, 'getCurrentShift'])
+                ->middleware('permission:pos.shifts.manage');
+            Route::post('/shifts/open', [PosController::class, 'openShift'])
+                ->middleware('permission:pos.shifts.manage');
+            Route::post('/shifts/close', [PosController::class, 'closeShift'])
+                ->middleware('permission:pos.shifts.manage');
+
+            // Sales, Invoices & Offline Synchronization
+            Route::post('/sales', [PosController::class, 'checkout'])
+                ->middleware('permission:pos.checkout');
+            Route::post('/sales/sync', [PosController::class, 'syncOffline'])
+                ->middleware('permission:pos.checkout');
+            Route::get('/sales', [PosController::class, 'getSales'])
+                ->middleware('permission:pos.checkout');
+            Route::get('/sales/{id}', [PosController::class, 'getSale'])
+                ->middleware('permission:pos.checkout');
+
+            // Returns & Refunds
+            Route::post('/returns', [PosController::class, 'processReturn'])
+                ->middleware('permission:pos.refund');
+
+            // Daily Z-Report & Summary
+            Route::get('/reports/daily', [PosController::class, 'getDailyReport'])
+                ->middleware('permission:pos.shifts.manage');
         });
 });

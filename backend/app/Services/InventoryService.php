@@ -341,7 +341,8 @@ class InventoryService
         string $referenceId,
         string $saleType = 'pos_sale',
         ?int $userId = null,
-        ?int $batchId = null
+        ?int $batchId = null,
+        bool $allowDeficit = false
     ): void {
         if ($quantity <= 0) {
             throw new InvalidArgumentException('Sale quantity must be positive.');
@@ -353,12 +354,13 @@ class InventoryService
             $referenceId,
             $saleType,
             $userId,
-            $batchId
+            $batchId,
+            $allowDeficit
         ) {
             $sp = StoreProduct::where('id', $storeProduct->id)->lockForUpdate()->firstOrFail();
 
             $availBefore = round(max(0, (float) $sp->physical_stock - (float) $sp->reserved_stock), 2);
-            if ($availBefore < $quantity) {
+            if ($availBefore < $quantity && !$allowDeficit) {
                 throw new InvalidArgumentException("Insufficient available stock for POS sale. Available: {$availBefore}, Requested: {$quantity}");
             }
 

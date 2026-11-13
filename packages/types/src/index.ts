@@ -736,4 +736,195 @@ export interface InventoryOverview {
   total_stock_value: number;
 }
 
+// ==========================================
+// PHASE 6: POS (Point of Sale) Interfaces
+// ==========================================
+
+export interface PosProductCatalogItem {
+  id: number;
+  store_product_id: number;
+  product_id: number;
+  product_variant_id?: number | null;
+  barcode: string;
+  sku: string;
+  name: string;
+  name_or?: string | null;
+  category: string;
+  category_id?: number;
+  unit: string;
+  unit_value?: number;
+  is_weight_based: boolean;
+  selling_price: number;
+  mrp: number;
+  tax_rate: number;
+  physical_stock: number;
+  reserved_stock: number;
+  available_stock: number;
+  stock_status: string;
+  image_url?: string;
+}
+
+export interface PosShift {
+  id: number;
+  uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  cashier_user_id: number;
+  shift_code: string;
+  opening_cash: number | string;
+  closing_cash?: number | string | null;
+  expected_cash?: number | string | null;
+  cash_difference?: number | string | null;
+  total_sales_amount: number | string;
+  total_tax_amount: number | string;
+  total_discount_amount: number | string;
+  total_cash_amount: number | string;
+  total_upi_amount: number | string;
+  total_card_amount: number | string;
+  total_refunds_amount: number | string;
+  sales_count: number;
+  refunds_count: number;
+  status: 'open' | 'closed';
+  opening_notes?: string | null;
+  closing_notes?: string | null;
+  started_at: string;
+  ended_at?: string | null;
+  branch?: StoreBranch | null;
+  cashier?: User;
+}
+
+export interface PosSaleItem {
+  id: number;
+  uuid: string;
+  pos_sale_id: number;
+  store_product_id: number;
+  product_id: number;
+  product_variant_id?: number | null;
+  batch_id?: number | null;
+  product_name: string;
+  product_name_or?: string | null;
+  sku?: string | null;
+  barcode?: string | null;
+  quantity: number | string;
+  is_weight_based: boolean;
+  unit: string;
+  unit_price: number | string;
+  mrp: number | string;
+  discount_amount: number | string;
+  tax_rate: number | string;
+  tax_amount: number | string;
+  total_amount: number | string;
+  returned_quantity: number | string;
+  store_product?: StoreProduct;
+}
+
+export interface PosPayment {
+  id: number;
+  uuid: string;
+  pos_sale_id: number;
+  payment_method: 'cash' | 'upi' | 'card' | 'split';
+  amount: number | string;
+  tendered_amount?: number | string | null;
+  change_returned?: number | string | null;
+  transaction_reference?: string | null;
+  card_last_four?: string | null;
+  card_type?: string | null;
+  status: 'completed' | 'refunded' | 'failed';
+  created_at?: string;
+}
+
+export interface PosReturnItem {
+  id: number;
+  uuid: string;
+  pos_return_id: number;
+  pos_sale_item_id: number;
+  store_product_id: number;
+  batch_id?: number | null;
+  quantity: number | string;
+  unit_price: number | string;
+  refund_amount: number | string;
+  condition: 'resellable' | 'damaged' | 'expired';
+}
+
+export interface PosReturn {
+  id: number;
+  uuid: string;
+  return_number: string;
+  pos_sale_id: number;
+  store_id: number;
+  branch_id?: number | null;
+  pos_shift_id?: number | null;
+  cashier_user_id: number;
+  total_refund_amount: number | string;
+  refund_payment_method: 'cash' | 'upi' | 'store_credit';
+  reason: string;
+  restock_inventory: boolean;
+  created_at: string;
+  items?: PosReturnItem[];
+  sale?: PosSale;
+  cashier?: User;
+}
+
+export interface PosSale {
+  id: number;
+  uuid: string;
+  invoice_number: string;
+  client_sale_uuid: string;
+  store_id: number;
+  branch_id?: number | null;
+  pos_shift_id?: number | null;
+  cashier_user_id: number;
+  customer_user_id?: number | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  subtotal: number | string;
+  discount_type: 'none' | 'flat' | 'percentage';
+  discount_value: number | string;
+  discount_amount: number | string;
+  discount_authorized_by?: number | null;
+  tax_amount: number | string;
+  cgst_amount: number | string;
+  sgst_amount: number | string;
+  igst_amount: number | string;
+  rounding_adjustment: number | string;
+  total_amount: number | string;
+  payment_status: 'paid' | 'partially_refunded' | 'refunded';
+  sale_channel: 'pos_online' | 'pos_offline_synced';
+  synced_at?: string | null;
+  has_conflict: boolean;
+  conflict_notes?: string | null;
+  notes?: string | null;
+  created_at: string;
+  items?: PosSaleItem[];
+  payments?: PosPayment[];
+  returns?: PosReturn[];
+  store?: Store;
+  branch?: StoreBranch | null;
+  cashier?: User;
+}
+
+export interface PosDailyReport {
+  date: string;
+  store_id: number;
+  branch_id?: number | null;
+  sales_count: number;
+  refunds_count: number;
+  financial_summary: {
+    gross_sales: number;
+    total_discounts: number;
+    taxable_amount: number;
+    cgst_amount: number;
+    sgst_amount: number;
+    total_tax: number;
+    net_sales: number;
+    total_refunds: number;
+    final_settlement: number;
+  };
+  payment_breakdown: {
+    cash: number;
+    upi: number;
+    card: number;
+  };
+}
+
 

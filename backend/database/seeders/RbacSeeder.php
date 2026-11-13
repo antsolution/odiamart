@@ -116,7 +116,7 @@ class RbacSeeder extends Seeder
                 'description' => 'Oversees daily supermarket branch operations, inventory, and staff',
                 'permissions' => [
                     'store.profile.view', 'store.branches.manage',
-                    'pos.checkout', 'catalog.view', 'catalog.price_override',
+                    'pos.checkout', 'pos.refund', 'pos.shifts.manage', 'catalog.view', 'catalog.price_override',
                     'inventory.view', 'inventory.adjust', 'inventory.ledger.view',
                     'orders.view', 'orders.pack', 'orders.dispatch',
                 ],
@@ -126,7 +126,7 @@ class RbacSeeder extends Seeder
                 'display_name' => 'Cashier',
                 'scope' => 'store',
                 'description' => 'Executes in-store POS barcode scans, bill checkouts, and thermal receipt printing',
-                'permissions' => ['pos.checkout', 'catalog.view'],
+                'permissions' => ['pos.checkout', 'pos.shifts.manage', 'pos.refund', 'catalog.view'],
             ],
             [
                 'name' => 'inventory_manager',

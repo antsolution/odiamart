@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (42 tests, 292 assertions):
+# Run backend PHPUnit / Pest tests (64 tests, 399 assertions):
 cd backend
 php artisan test
 
@@ -175,6 +175,26 @@ pnpm build
 - **Atomic Transactions & Row Locking**: All online reservations, POS offline scans, and stock adjustments execute inside `DB::transaction` with `lockForUpdate()`.
 - **Unified Inventory Ledger**: POS in-store checkout scanners and online shopping carts mutate the exact same physical/reserved balances.
 - **Automated Batch Expiry & Low-Stock Alerts**: Batches expiring within 30 days trigger warnings, while products falling below `low_stock_threshold` trigger automated procurement prompts.
+
+---
+
+## 🧾 Phase 6 Supermarket Point-of-Sale (POS) System
+
+### 1. Database Architecture
+- **`pos_shifts`**: Cashier register shift management with `opening_cash`, `closing_cash`, `expected_cash`, and `cash_difference` variance reconciliation.
+- **`pos_sales`**: Master sales ledger recording invoice numbers (`OM-POS-YYYYMMDD-XXXX`), client UUID idempotency tokens, branch isolation, tax, discounts, round-off, and conflict flags.
+- **`pos_sale_items`**: Line items tracking store product IDs, barcode, quantities (including decimal weight), unit rates, and tax.
+- **`pos_payments`**: Split tender settlements across Cash (tendered & change), UPI (UTR reference), and Cards (network, last 4 digits).
+- **`pos_returns`**: Sales returns with reason, refund method, and status tracking.
+- **`pos_return_items`**: Line items returned with physical condition audit (`resellable`, `damaged`, `expired`) and automated inventory restocking.
+
+### 2. Offline-First PWA & Conflict Resolution
+- **Dexie.js IndexedDB Store**: Local caching of product catalog (`products`) and offline sale queue (`offline_sales`).
+- **Zero-Downtime Offline Checkout**: Fast offline billing when internet connectivity drops in Odisha towns.
+- **Idempotency Guarantee**: Unique client-side transaction UUIDs prevent duplicate billing during re-synchronization.
+- **Server Confirmation Rule**: Sales are never marked as synced until verified by server HTTP response.
+- **Deficit & Conflict Policy**: Offline sales during inventory depletion are recorded with `$allowDeficit = true` in the ledger and flagged with `has_conflict = 1` for store manager review.
+- **Keyboard Shortcuts**: `F2` (Barcode focus), `F4` (Payment checkout), `F8` (Returns & refunds), `F9` (Shift register float & close), `F10` (Background sync).
 
 ---
 

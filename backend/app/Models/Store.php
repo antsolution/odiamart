@@ -127,6 +127,16 @@ class Store extends Model
         return $this->belongsTo(User::class, 'verified_by');
     }
 
+    public function posShifts(): HasMany
+    {
+        return $this->hasMany(PosShift::class, 'store_id');
+    }
+
+    public function posSales(): HasMany
+    {
+        return $this->hasMany(PosSale::class, 'store_id');
+    }
+
     // ==========================================
     // SCOPES & HELPERS
     // ==========================================

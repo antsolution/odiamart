@@ -90,6 +90,16 @@ class StoreBranch extends Model
         return $this->hasMany(StoreStaff::class, 'branch_id');
     }
 
+    public function posShifts(): HasMany
+    {
+        return $this->hasMany(PosShift::class, 'branch_id');
+    }
+
+    public function posSales(): HasMany
+    {
+        return $this->hasMany(PosSale::class, 'branch_id');
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true)->where('status', 'active');

@@ -24,6 +24,11 @@ import type {
   User,
   UserAddress,
   VerificationStatus,
+  PosDailyReport,
+  PosProductCatalogItem,
+  PosReturn,
+  PosSale,
+  PosShift,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -732,6 +737,89 @@ export class OdiaMartApiClient {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+  };
+
+  // Phase 6: POS Terminal APIs
+  pos = {
+    getProducts: (params?: { search?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.search) query.append('search', params.search);
+      return this.request<{
+        success: boolean;
+        store: { id: number; name: string; fssai_license_number?: string; gst_number?: string };
+        branch: { id: number; name: string; branch_code: string; address: string } | null;
+        count: number;
+        data: PosProductCatalogItem[];
+      }>(`/pos/products?${query.toString()}`);
+    },
+
+    getCurrentShift: () =>
+      this.request<ApiResponse<PosShift>>('/pos/shifts/current'),
+
+    openShift: (data: { opening_cash: number; branch_id?: number | string; notes?: string }) =>
+      this.request<ApiResponse<PosShift>>('/pos/shifts/open', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    closeShift: (data: { closing_cash: number; notes?: string }) =>
+      this.request<ApiResponse<PosShift>>('/pos/shifts/close', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    checkout: (data: any) =>
+      this.request<ApiResponse<PosSale>>('/pos/sales', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    syncOfflineSales: (sales: any[]) =>
+      this.request<ApiResponse<{
+        synced_count: number;
+        conflicts_count: number;
+        failed_count: number;
+        synced: PosSale[];
+        conflicts: PosSale[];
+        failed: any[];
+      }>>('/pos/sales/sync', {
+        method: 'POST',
+        body: JSON.stringify({ sales }),
+      }),
+
+    getSales: (params?: { search?: string; pos_shift_id?: number | string; date?: string; page?: number; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.search) query.append('search', params.search);
+      if (params?.pos_shift_id) query.append('pos_shift_id', params.pos_shift_id.toString());
+      if (params?.date) query.append('date', params.date);
+      if (params?.page) query.append('page', params.page.toString());
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: PosSale[]; total: number; current_page: number; last_page: number };
+      }>(`/pos/sales?${query.toString()}`);
+    },
+
+    getSale: (id: string | number) =>
+      this.request<ApiResponse<PosSale>>(`/pos/sales/${id}`),
+
+    processReturn: (data: {
+      pos_sale_id: number | string;
+      items: Array<{ pos_sale_item_id: number | string; quantity: number | string; condition?: string }>;
+      refund_payment_method: string;
+      reason: string;
+      restock_inventory?: boolean;
+    }) =>
+      this.request<ApiResponse<PosReturn>>('/pos/returns', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getDailyReport: (params?: { date?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.date) query.append('date', params.date);
+      return this.request<ApiResponse<PosDailyReport>>(`/pos/reports/daily?${query.toString()}`);
+    },
   };
 }
 
