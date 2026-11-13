@@ -82,11 +82,11 @@ Route::prefix('v1')->group(function () {
 
     // Authentication Routes
     Route::prefix('auth')->group(function () {
-        // Public Endpoints
-        Route::post('/login', [AuthController::class, 'login']);
+        // Public Endpoints with rate limiting to defend against brute force and SMS bombing
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('/register', [AuthController::class, 'register']);
-        Route::post('/otp/request', [AuthController::class, 'requestOtp']);
-        Route::post('/otp/verify', [AuthController::class, 'verifyOtp']);
+        Route::post('/otp/request', [AuthController::class, 'requestOtp'])->middleware('throttle:otp');
+        Route::post('/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:otp');
 
         // Authenticated Endpoints
         Route::middleware('auth:sanctum')->group(function () {
@@ -388,7 +388,7 @@ Route::prefix('v1')->group(function () {
         // Authenticated Customer Operations
         Route::middleware(['auth:sanctum'])->group(function () {
             // Orders & Tracking
-            Route::post('/orders', [CustomerMarketplaceController::class, 'placeOrder']);
+            Route::post('/orders', [CustomerMarketplaceController::class, 'placeOrder'])->middleware('throttle:checkout');
             Route::get('/orders', [CustomerMarketplaceController::class, 'getOrders']);
             Route::get('/orders/{orderNumber}', [CustomerMarketplaceController::class, 'getOrderTracking']);
             Route::post('/orders/{orderNumber}/cancel', [CustomerMarketplaceController::class, 'cancelOrder']);
@@ -407,7 +407,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/webhooks/payments/{provider}', [OrderManagementController::class, 'handleWebhook']);
 
     Route::prefix('orders')->middleware(['auth:sanctum'])->group(function () {
-        Route::post('/checkout', [OrderManagementController::class, 'checkout']);
+        Route::post('/checkout', [OrderManagementController::class, 'checkout'])->middleware('throttle:checkout');
         Route::get('/{orderNumber}', [OrderManagementController::class, 'show']);
         Route::get('/{orderNumber}/status-history', [OrderManagementController::class, 'getStatusHistory']);
         Route::post('/{orderNumber}/transition', [OrderManagementController::class, 'transition']);
