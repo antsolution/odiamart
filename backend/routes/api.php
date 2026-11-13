@@ -6,10 +6,13 @@ use App\Http\Controllers\Api\V1\Admin\CategoryController as AdminCategoryControl
 use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
+use App\Http\Controllers\Api\V1\Analytics\AnalyticsController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CustomerMarketplaceController;
 use App\Http\Controllers\Api\V1\Delivery\DeliveryManagementController;
 use App\Http\Controllers\Api\V1\Finance\FinanceManagementController;
+use App\Http\Controllers\Api\V1\Marketing\MarketingController;
+use App\Http\Controllers\Api\V1\Notification\NotificationController;
 use App\Http\Controllers\Api\V1\Order\OrderManagementController;
 use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
@@ -25,6 +28,7 @@ use App\Http\Controllers\Api\V1\Store\StorePurchaseOrderController;
 use App\Http\Controllers\Api\V1\Store\StoreRegistrationController;
 use App\Http\Controllers\Api\V1\Store\StoreStaffController;
 use App\Http\Controllers\Api\V1\Store\StoreSupplierController;
+use App\Http\Controllers\Api\V1\Support\SupportTicketController;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -476,5 +480,66 @@ Route::prefix('v1')->group(function () {
 
         // Finance Dashboard & Reports
         Route::get('/dashboard', [FinanceManagementController::class, 'getDashboardMetrics']);
+    });
+
+    // ==========================================
+    // Phase 11: Notifications, Analytics, Support & Marketing
+    // ==========================================
+
+    // 1. Notifications
+    Route::prefix('notifications')->middleware(['auth:sanctum'])->group(function () {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/{id}/read', [NotificationController::class, 'markAsRead']);
+        Route::post('/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::post('/dispatch-test', [NotificationController::class, 'dispatchTest']);
+        Route::get('/templates', [NotificationController::class, 'getTemplates']);
+        Route::post('/templates', [NotificationController::class, 'saveTemplate']);
+    });
+
+    // 2. Platform & Store Analytics
+    Route::prefix('analytics')->middleware(['auth:sanctum'])->group(function () {
+        Route::get('/admin/overview', [AnalyticsController::class, 'adminOverview']);
+        Route::get('/admin/stores', [AnalyticsController::class, 'adminStores']);
+        Route::get('/admin/delivery', [AnalyticsController::class, 'adminDelivery']);
+        Route::get('/admin/products', [AnalyticsController::class, 'adminProducts']);
+        Route::get('/store/{storeId}', [AnalyticsController::class, 'storeMetrics']);
+    });
+
+    // 3. Customer Support Desk
+    Route::prefix('support')->middleware(['auth:sanctum'])->group(function () {
+        Route::get('/tickets', [SupportTicketController::class, 'index']);
+        Route::post('/tickets', [SupportTicketController::class, 'store']);
+        Route::get('/tickets/{id}', [SupportTicketController::class, 'show']);
+        Route::post('/tickets/{id}/messages', [SupportTicketController::class, 'addMessage']);
+        Route::post('/tickets/{id}/assign', [SupportTicketController::class, 'assign']);
+        Route::post('/tickets/{id}/status', [SupportTicketController::class, 'updateStatus']);
+        Route::post('/tickets/{id}/rate', [SupportTicketController::class, 'rate']);
+    });
+
+    // 4. Marketing (Banners, Coupons, Favourites, Reviews, Loyalty)
+    Route::prefix('marketing')->group(function () {
+        // Public / Authenticated Banners
+        Route::get('/banners', [MarketingController::class, 'getBanners']);
+        Route::post('/banners', [MarketingController::class, 'createBanner'])->middleware(['auth:sanctum']);
+        Route::put('/banners/{id}', [MarketingController::class, 'updateBanner'])->middleware(['auth:sanctum']);
+        Route::delete('/banners/{id}', [MarketingController::class, 'deleteBanner'])->middleware(['auth:sanctum']);
+
+        // Coupons
+        Route::get('/coupons', [MarketingController::class, 'getCoupons']);
+        Route::post('/coupons', [MarketingController::class, 'createCoupon'])->middleware(['auth:sanctum']);
+        Route::post('/coupons/validate', [MarketingController::class, 'validateCoupon'])->middleware(['auth:sanctum']);
+
+        // Customer Favourites (Authenticated)
+        Route::get('/favourites', [MarketingController::class, 'getFavourites'])->middleware(['auth:sanctum']);
+        Route::post('/favourites/toggle', [MarketingController::class, 'toggleFavourite'])->middleware(['auth:sanctum']);
+
+        // Product Reviews & Ratings
+        Route::get('/reviews/product/{productId}', [MarketingController::class, 'getProductReviews']);
+        Route::post('/reviews', [MarketingController::class, 'submitReview'])->middleware(['auth:sanctum']);
+        Route::post('/reviews/{id}/reply', [MarketingController::class, 'replyToReview'])->middleware(['auth:sanctum']);
+
+        // Loyalty Program (Authenticated)
+        Route::get('/loyalty', [MarketingController::class, 'getLoyaltyAccount'])->middleware(['auth:sanctum']);
+        Route::post('/loyalty/redeem', [MarketingController::class, 'redeemLoyaltyPoints'])->middleware(['auth:sanctum']);
     });
 });

@@ -17,6 +17,7 @@ import type {
   InventoryBatch,
   InventoryMovement,
   InventoryOverview,
+  StoreAnalyticsMetrics,
 } from '@odiamart/types';
 
 export default function StoreApp() {
@@ -31,8 +32,12 @@ export default function StoreApp() {
   const [documents, setDocuments] = useState<StoreDocument[]>([]);
   const [staff, setStaff] = useState<StoreStaff[]>([]);
   const [activeTab, setActiveTab] = useState<
-    'profile' | 'branches' | 'products' | 'catalogue' | 'inventory' | 'purchasing' | 'documents' | 'staff'
+    'profile' | 'branches' | 'products' | 'catalogue' | 'inventory' | 'purchasing' | 'analytics' | 'documents' | 'staff'
   >('profile');
+
+  // Phase 11: Store Analytics State
+  const [storeAnalytics, setStoreAnalytics] = useState<StoreAnalyticsMetrics | null>(null);
+  const [storeAnalyticsLoading, setStoreAnalyticsLoading] = useState(false);
 
   // Phase 4: Store Inventory & Master Catalogue State
   const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
@@ -497,6 +502,21 @@ export default function StoreApp() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const loadStoreAnalytics = async () => {
+    if (!store) return;
+    setStoreAnalyticsLoading(true);
+    try {
+      const res = await apiClient.analytics.getStoreMetrics(store.id);
+      if (res.success) {
+        setStoreAnalytics(res.data);
+      }
+    } catch (e) {
+      console.error('Failed to load store analytics', e);
+    } finally {
+      setStoreAnalyticsLoading(false);
     }
   };
 
@@ -1062,6 +1082,20 @@ export default function StoreApp() {
             }`}
           >
             Purchasing & Suppliers
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('analytics');
+              loadStoreAnalytics();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'analytics'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            📊 Analytics & POS Split
           </button>
 
           <button
@@ -2527,6 +2561,145 @@ export default function StoreApp() {
                   </table>
                 </div>
               </Card>
+            )}
+          </div>
+        )}
+
+        {/* Phase 11: Store Analytics & Channel Split */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-6">
+            {storeAnalytics ? (
+              <>
+                {/* Sales Totals */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-200">
+                    <div className="text-xs uppercase font-bold text-emerald-800">Daily Sales (Today)</div>
+                    <div className="text-2xl font-black text-[#14533D] mt-1">₹{storeAnalytics.daily_sales.toLocaleString()}</div>
+                    <div className="text-xs text-emerald-600 mt-1">{storeAnalytics.daily_orders} Orders Fulfilled</div>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
+                    <div className="text-xs uppercase font-bold text-blue-800">Weekly Sales (Last 7 Days)</div>
+                    <div className="text-2xl font-black text-blue-900 mt-1">₹{storeAnalytics.weekly_sales.toLocaleString()}</div>
+                    <div className="text-xs text-blue-600 mt-1">{storeAnalytics.weekly_orders} Orders Fulfilled</div>
+                  </Card>
+
+                  <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-200">
+                    <div className="text-xs uppercase font-bold text-purple-800">Monthly Sales (Last 30 Days)</div>
+                    <div className="text-2xl font-black text-purple-900 mt-1">₹{storeAnalytics.monthly_sales.toLocaleString()}</div>
+                    <div className="text-xs text-purple-600 mt-1">{storeAnalytics.monthly_orders} Orders Fulfilled</div>
+                  </Card>
+                </div>
+
+                {/* POS vs Online Comparison */}
+                <Card>
+                  <h3 className="font-bold text-base text-[#252B29] mb-2">🏪 POS In-Store vs 🛍️ Online Marketplace Channel Comparison</h3>
+                  <p className="text-xs text-gray-500 mb-4">
+                    Comparison of counter POS sales against OdiaMart customer marketplace grocery orders.
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div className="p-4 bg-gray-50 rounded-xl border">
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="font-bold text-sm text-gray-800">In-Store POS Counter</span>
+                        <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                          {storeAnalytics.pos_vs_online.pos_share_percent}% Volume
+                        </span>
+                      </div>
+                      <div className="text-xl font-black text-gray-900 mt-1">₹{storeAnalytics.pos_vs_online.pos_revenue.toLocaleString()}</div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        {storeAnalytics.pos_vs_online.pos_sales_count} Transactions • Avg Basket: ₹{storeAnalytics.pos_vs_online.pos_avg_ticket}
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-gray-50 rounded-xl border">
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="font-bold text-sm text-[#14533D]">Online App Deliveries</span>
+                        <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">
+                          {storeAnalytics.pos_vs_online.online_share_percent}% Volume
+                        </span>
+                      </div>
+                      <div className="text-xl font-black text-[#14533D] mt-1">₹{storeAnalytics.pos_vs_online.online_revenue.toLocaleString()}</div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        {storeAnalytics.pos_vs_online.online_orders_count} Orders Dispatched
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Channel Split Progress Bar */}
+                  <div>
+                    <div className="flex justify-between text-xs font-semibold text-gray-600 mb-1">
+                      <span>POS Counter: {storeAnalytics.pos_vs_online.pos_share_percent}%</span>
+                      <span>Online Delivery: {storeAnalytics.pos_vs_online.online_share_percent}%</span>
+                    </div>
+                    <div className="w-full bg-blue-200 h-3 rounded-full overflow-hidden flex">
+                      <div
+                        className="bg-emerald-600 h-full transition-all duration-500"
+                        style={{ width: `${storeAnalytics.pos_vs_online.pos_share_percent}%` }}
+                      />
+                      <div
+                        className="bg-blue-600 h-full transition-all duration-500"
+                        style={{ width: `${storeAnalytics.pos_vs_online.online_share_percent}%` }}
+                      />
+                    </div>
+                  </div>
+                </Card>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Top Store Products */}
+                  <Card>
+                    <h3 className="font-bold text-base text-[#252B29] mb-3">Top Selling Items in Store</h3>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200 text-xs">
+                        <thead>
+                          <tr className="bg-gray-50 text-left text-gray-500 font-semibold uppercase">
+                            <th className="py-2.5 px-3">Product</th>
+                            <th className="py-2.5 px-3">Units Sold</th>
+                            <th className="py-2.5 px-3">Sales (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                          {storeAnalytics.top_products.map((p) => (
+                            <tr key={p.product_id}>
+                              <td className="py-2 px-3 font-medium text-gray-900">{p.name}</td>
+                              <td className="py-2 px-3">{p.units_sold}</td>
+                              <td className="py-2 px-3 font-bold text-emerald-800">₹{p.revenue}</td>
+                            </tr>
+                          ))}
+                          {storeAnalytics.top_products.length === 0 && (
+                            <tr>
+                              <td colSpan={3} className="py-4 text-center text-gray-400">No product sales logged yet.</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+
+                  {/* Order Fulfilment & Prep Time */}
+                  <Card>
+                    <h3 className="font-bold text-base text-[#252B29] mb-3">Store Order Fulfilment SLA</h3>
+                    <div className="space-y-3 text-xs">
+                      <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span className="text-gray-600 font-medium">Order Fulfilment Rate</span>
+                        <span className="font-bold text-emerald-700 text-sm">{storeAnalytics.fulfilment_performance.fulfilment_rate}%</span>
+                      </div>
+                      <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span className="text-gray-600 font-medium">Average In-Store Prep Time</span>
+                        <span className="font-bold text-gray-900 text-sm">{storeAnalytics.fulfilment_performance.avg_prep_time_minutes} minutes</span>
+                      </div>
+                      <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <span className="text-gray-600 font-medium">Cancellation Rate</span>
+                        <span className="font-bold text-red-600 text-sm">{storeAnalytics.fulfilment_performance.cancellation_rate}%</span>
+                      </div>
+                    </div>
+                  </Card>
+                </div>
+              </>
+            ) : (
+              <div className="py-12 text-center text-gray-500 text-xs">
+                {storeAnalyticsLoading ? 'Loading store performance analytics...' : 'Click "Analytics & POS Split" to load metrics.'}
+              </div>
             )}
           </div>
         )}

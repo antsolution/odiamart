@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Coupon extends Model
 {
@@ -23,6 +25,10 @@ class Coupon extends Model
         'usage_limit',
         'used_count',
         'is_active',
+        'store_id',
+        'category_id',
+        'per_user_limit',
+        'is_free_delivery',
     ];
 
     protected $casts = [
@@ -34,9 +40,26 @@ class Coupon extends Model
         'usage_limit' => 'integer',
         'used_count' => 'integer',
         'is_active' => 'boolean',
+        'per_user_limit' => 'integer',
+        'is_free_delivery' => 'boolean',
     ];
 
-    public function isValidForAmount(float $subtotal): bool
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(Store::class, 'store_id');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class, 'category_id');
+    }
+
+    public function redemptions(): HasMany
+    {
+        return $this->hasMany(CouponRedemption::class, 'coupon_id');
+    }
+
+    public function isValidForAmount(float $subtotal, ?int $userId = null, ?int $storeId = null): bool
     {
         if (!$this->is_active) {
             return false;
@@ -54,8 +77,19 @@ class Coupon extends Model
             return false;
         }
 
+        if ($this->store_id !== null && $storeId !== null && $this->store_id !== $storeId) {
+            return false;
+        }
+
         if ($subtotal < (float)$this->min_order_amount) {
             return false;
+        }
+
+        if ($userId !== null && $this->per_user_limit !== null) {
+            $userRedemptions = $this->redemptions()->where('user_id', $userId)->count();
+            if ($userRedemptions >= $this->per_user_limit) {
+                return false;
+            }
         }
 
         return true;
@@ -63,8 +97,8 @@ class Coupon extends Model
 
     public function calculateDiscount(float $subtotal): float
     {
-        if (!$this->isValidForAmount($subtotal)) {
-            return 0.00;
+        if ($this->is_free_delivery) {
+            return 0.00; // Handled as shipping fee waiver
         }
 
         if ($this->discount_type === 'percentage') {

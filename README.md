@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (104 tests, 630 assertions):
+# Run backend PHPUnit / Pest tests (114 tests, 697 assertions):
 cd backend
 php artisan test
 
@@ -280,6 +280,27 @@ pnpm build
 - **Immutable Double-Entry Ledger (`FinancialLedgerService`)**: Enforces strict write-once accounting rules at the model layer (`updating` and `deleting` throw `LogicException`), balanced debits/credits invariant ($\sum D = \sum C$), and verified Trial Balance auditing.
 - **Audited Settlement Workflow (`SettlementService`)**: Automated periodic batch generation, net payable reconciliation, finance approval, and verified payout dispatch via sandbox/production adapters (`PayoutAdapterInterface`).
 - **Comprehensive Documentation**: Complete specifications available in [`docs/COMMISSIONS_AND_FINANCIAL_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/COMMISSIONS_AND_FINANCIAL_MANAGEMENT.md).
+
+---
+
+## 📊 Phase 11 Notifications, Analytics, Support & Marketing
+
+### 1. Database Architecture & New Tables
+- **`notifications`**: Omnichannel message store for customer, store, and rider notifications with read status and event metadata.
+- **`notification_templates`**: Bilingual notification templates (English & Odia) with variable token interpolation (`{{order_number}}`, `{{store_name}}`, `{{amount}}`).
+- **`support_tickets`**: Customer support incident management with categories (`delivery_delay`, `damaged_item`, `refund_request`), priorities, and resolution notes.
+- **`support_messages`**: Threaded message histories between customers and support agents, with secure isolation for staff internal notes.
+- **`reviews`**: Product ratings (1–5 stars), customer reviews, verified purchase detection, and store manager replies.
+- **`banners`**: Promotional hero carousels and placement banners (`home_hero`, `category_banner`, `store_hero`, `checkout_banner`).
+- **`coupons` & `coupon_redemptions`**: Campaign coupons with per-user redemption caps, minimum order thresholds, and store restrictions.
+- **`customer_favourites`**: Customer bookmarking for supermarkets and preferred grocery items.
+- **`loyalty_accounts` & `loyalty_transactions`**: OdiaMart coin reward system with automated accrual on order spend, tier progression (Bronze, Silver, Gold, Platinum), and checkout redemption.
+
+### 2. Core Architectural Components
+- **Provider-Independent Notification Engine (`NotificationService`)**: Pluggable adapter architecture supporting 10 core domain events across In-App, Firebase Cloud Messaging (FCM), SMS (MSG91/Fast2SMS), WhatsApp Business Cloud API, and Email.
+- **Central Business Intelligence (`AdminAnalyticsService`)**: Live GMV, platform net revenue, delivery fee aggregation, supermarket performance rankings, delivery SLA monitoring, and low-stock exception alerts.
+- **Store-Level Analytics (`StoreAnalyticsService`)**: Periodic sales breakdowns (daily, weekly, monthly) and comparative analysis between in-store POS transactions and online marketplace deliveries.
+- **Comprehensive Documentation**: Complete specifications available in [`docs/NOTIFICATIONS_AND_ANALYTICS.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/NOTIFICATIONS_AND_ANALYTICS.md).
 
 ---
 

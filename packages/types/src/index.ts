@@ -1614,6 +1614,218 @@ export interface FinanceDashboardMetrics {
   }>;
 }
 
+// ----------------------------------------------------
+// PHASE 11: NOTIFICATIONS, ANALYTICS, SUPPORT & MARKETING
+// ----------------------------------------------------
+
+export type NotificationChannel = 'in_app' | 'fcm' | 'sms' | 'whatsapp' | 'email';
+export type NotificationStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
+
+export interface NotificationTemplate {
+  id: number;
+  event_type: string;
+  channel: NotificationChannel;
+  title_en: string;
+  title_or?: string | null;
+  body_en: string;
+  body_or?: string | null;
+  variables?: string[] | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AppNotification {
+  id: number;
+  uuid: string;
+  user_id: number;
+  notifiable_type?: string;
+  notifiable_id?: number | null;
+  event_type: string;
+  channel: NotificationChannel;
+  title: string;
+  title_or?: string | null;
+  body: string;
+  body_or?: string | null;
+  data?: any;
+  status: NotificationStatus;
+  read_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type SupportTicketCategory =
+  | 'order_issue'
+  | 'payment_issue'
+  | 'delivery_delay'
+  | 'damaged_item'
+  | 'missing_item'
+  | 'refund_request'
+  | 'store_issue'
+  | 'general';
+
+export type SupportTicketPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type SupportTicketStatus = 'open' | 'in_progress' | 'waiting_on_customer' | 'resolved' | 'closed';
+
+export interface SupportMessage {
+  id: number;
+  support_ticket_id: number;
+  sender_id: number;
+  sender_type: 'customer' | 'agent' | 'system';
+  message: string;
+  attachments?: string[] | null;
+  is_internal_note: boolean;
+  read_at?: string | null;
+  sender?: User;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SupportTicket {
+  id: number;
+  ticket_number: string;
+  uuid: string;
+  user_id: number;
+  assigned_to?: number | null;
+  order_id?: number | null;
+  store_id?: number | null;
+  subject: string;
+  category: SupportTicketCategory;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  resolution_notes?: string | null;
+  satisfaction_rating?: number | null;
+  resolved_at?: string | null;
+  closed_at?: string | null;
+  user?: User;
+  assigned_agent?: User | null;
+  order?: Order | null;
+  store?: Store | null;
+  messages?: SupportMessage[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Review {
+  id: number;
+  user_id: number;
+  product_id: number;
+  store_id?: number | null;
+  order_id?: number | null;
+  rating: number;
+  title?: string | null;
+  comment: string;
+  images?: string[] | null;
+  verified_purchase: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  store_reply?: string | null;
+  replied_at?: string | null;
+  helpful_count: number;
+  user?: User;
+  product?: Product;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Banner {
+  id: number;
+  title: string;
+  title_or?: string | null;
+  image_url: string;
+  link_url?: string | null;
+  link_type: 'store' | 'category' | 'product' | 'external' | 'none';
+  link_id?: number | null;
+  placement: 'home_hero' | 'category_banner' | 'store_hero' | 'checkout_banner';
+  sort_order: number;
+  is_active: boolean;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  click_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LoyaltyAccount {
+  id: number;
+  user_id: number;
+  points_balance: number;
+  lifetime_points_earned: number;
+  tier: 'bronze' | 'silver' | 'gold' | 'platinum';
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LoyaltyTransaction {
+  id: number;
+  loyalty_account_id: number;
+  user_id: number;
+  order_id?: number | null;
+  type: 'earned' | 'redeemed' | 'expired' | 'adjusted' | 'bonus';
+  points: number;
+  points_before: number;
+  points_after: number;
+  description: string;
+  expiry_date?: string | null;
+  created_at?: string;
+}
+
+export interface AdminAnalyticsOverview {
+  total_customers: number;
+  active_stores: number;
+  active_riders: number;
+  orders_today: number;
+  completed_orders: number;
+  cancelled_orders: number;
+  total_orders: number;
+  gross_merchandise_value: number;
+  gmv_today: number;
+  platform_revenue: number;
+  delivery_revenue: number;
+  commission_revenue: number;
+}
+
+export interface StoreAnalyticsMetrics {
+  daily_sales: number;
+  daily_orders: number;
+  weekly_sales: number;
+  weekly_orders: number;
+  monthly_sales: number;
+  monthly_orders: number;
+  pos_vs_online: {
+    pos_sales_count: number;
+    pos_revenue: number;
+    pos_avg_ticket: number;
+    online_orders_count: number;
+    online_revenue: number;
+    pos_share_percent: number;
+    online_share_percent: number;
+  };
+  top_products: Array<{
+    product_id: number;
+    name: string;
+    units_sold: number;
+    revenue: number;
+  }>;
+  inventory_alerts: Array<{
+    id: number;
+    product_id: number;
+    name: string;
+    sku: string;
+    current_stock: number;
+    unit: string;
+    status: string;
+  }>;
+  fulfilment_performance: {
+    total_orders: number;
+    delivered_orders: number;
+    cancelled_orders: number;
+    fulfilment_rate: number;
+    cancellation_rate: number;
+    avg_prep_time_minutes: number;
+  };
+}
+
 
 
 

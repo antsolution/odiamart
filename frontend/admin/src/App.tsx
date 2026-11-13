@@ -15,6 +15,13 @@ import type {
   PayoutTransaction,
   FinancialLedgerEntry,
   FinanceDashboardMetrics,
+  AdminAnalyticsOverview,
+  AppNotification,
+  Banner,
+  Coupon,
+  Review,
+  SupportMessage,
+  SupportTicket,
 } from '@odiamart/types';
 
 export default function AdminApp() {
@@ -52,7 +59,7 @@ export default function AdminApp() {
   const [docRejectReason, setDocRejectReason] = useState('');
 
   // Tabs
-  const [activeTab, setActiveTab] = useState<'stores' | 'catalogue' | 'inventory' | 'commissions' | 'audit'>('stores');
+  const [activeTab, setActiveTab] = useState<'stores' | 'catalogue' | 'inventory' | 'commissions' | 'analytics' | 'support' | 'marketing' | 'audit'>('stores');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   // Phase 5: Marketplace Inventory & Exception Reports State
@@ -191,6 +198,237 @@ export default function AdminApp() {
     }
   };
 
+  // Phase 11: Analytics State
+  const [analyticsOverview, setAnalyticsOverview] = useState<AdminAnalyticsOverview | null>(null);
+  const [analyticsStores, setAnalyticsStores] = useState<any[]>([]);
+  const [analyticsDelivery, setAnalyticsDelivery] = useState<any | null>(null);
+  const [analyticsProducts, setAnalyticsProducts] = useState<any | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  const loadAnalytics = async () => {
+    setAnalyticsLoading(true);
+    try {
+      const [overviewRes, storesRes, deliveryRes, productsRes] = await Promise.all([
+        apiClient.analytics.getAdminOverview(),
+        apiClient.analytics.getAdminStores(10),
+        apiClient.analytics.getAdminDelivery(),
+        apiClient.analytics.getAdminProducts(10),
+      ]);
+      if (overviewRes.success) setAnalyticsOverview(overviewRes.data);
+      if (storesRes.success) setAnalyticsStores(storesRes.data || []);
+      if (deliveryRes.success) setAnalyticsDelivery(deliveryRes.data || null);
+      if (productsRes.success) setAnalyticsProducts(productsRes.data || null);
+    } catch (err) {
+      console.error('Failed to load analytics', err);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  // Phase 11: Support Desk State
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [supportFilter, setSupportFilter] = useState('all');
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
+  const [ticketMessages, setTicketMessages] = useState<SupportMessage[]>([]);
+  const [ticketReplyText, setTicketReplyText] = useState('');
+  const [isInternalStaffNote, setIsInternalStaffNote] = useState(false);
+  const [supportLoading, setSupportLoading] = useState(false);
+
+  const loadSupport = async () => {
+    setSupportLoading(true);
+    try {
+      const res = await apiClient.support.getTickets({
+        status: supportFilter !== 'all' ? supportFilter : undefined,
+      });
+      if (res.success) {
+        setSupportTickets(res.data.data || []);
+      }
+    } catch (err) {
+      console.error('Failed to load support tickets', err);
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
+  const openTicketThread = async (ticket: SupportTicket) => {
+    setSelectedTicket(ticket);
+    try {
+      const res = await apiClient.support.getTicket(ticket.id);
+      if (res.success) {
+        setSelectedTicket(res.data.ticket);
+        setTicketMessages(res.data.messages || []);
+      }
+    } catch (err) {
+      console.error('Failed to load ticket thread', err);
+    }
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !ticketReplyText.trim()) return;
+    try {
+      const res = await apiClient.support.addMessage(selectedTicket.id, {
+        message: ticketReplyText.trim(),
+        is_internal_note: isInternalStaffNote,
+      });
+      if (res.success) {
+        setTicketReplyText('');
+        setIsInternalStaffNote(false);
+        openTicketThread(selectedTicket);
+        loadSupport();
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to send message');
+    }
+  };
+
+  const handleTicketStatusChange = async (status: string, notes?: string) => {
+    if (!selectedTicket) return;
+    try {
+      const res = await apiClient.support.updateStatus(selectedTicket.id, {
+        status,
+        resolution_notes: notes,
+      });
+      if (res.success) {
+        setSelectedTicket(res.data);
+        loadSupport();
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to update ticket status');
+    }
+  };
+
+  // Phase 11: Marketing (Banners & Coupons) State
+  const [marketingSubTab, setMarketingSubTab] = useState<'banners' | 'coupons'>('banners');
+  const [marketingBanners, setMarketingBanners] = useState<Banner[]>([]);
+  const [marketingCoupons, setMarketingCoupons] = useState<Coupon[]>([]);
+  const [bannerPlacementFilter, setBannerPlacementFilter] = useState<'home_hero' | 'category_banner' | 'store_hero' | 'checkout_banner'>('home_hero');
+  const [marketingLoading, setMarketingLoading] = useState(false);
+  const [showAddBannerModal, setShowAddBannerModal] = useState(false);
+  const [newBannerForm, setNewBannerForm] = useState({
+    title: '',
+    title_or: '',
+    image_url: '',
+    link_url: '',
+    link_type: 'store' as any,
+    placement: 'home_hero' as any,
+    sort_order: 1,
+    is_active: true,
+  });
+  const [showAddCouponModal, setShowAddCouponModal] = useState(false);
+  const [newCouponForm, setNewCouponForm] = useState({
+    code: '',
+    title: '',
+    title_or: '',
+    discount_type: 'percentage' as 'percentage' | 'fixed',
+    discount_value: 10,
+    min_order_amount: 100,
+    max_discount_amount: 50,
+    per_user_limit: 1,
+    is_free_delivery: false,
+    is_active: true,
+  });
+
+  const loadMarketing = async () => {
+    setMarketingLoading(true);
+    try {
+      const [bannersRes, couponsRes] = await Promise.all([
+        apiClient.marketing.getBanners(bannerPlacementFilter),
+        apiClient.marketing.getCoupons(),
+      ]);
+      if (bannersRes.success) setMarketingBanners(bannersRes.data || []);
+      if (couponsRes.success) setMarketingCoupons(couponsRes.data || []);
+    } catch (err) {
+      console.error('Failed to load marketing data', err);
+    } finally {
+      setMarketingLoading(false);
+    }
+  };
+
+  const handleCreateBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiClient.marketing.createBanner(newBannerForm);
+      if (res.success) {
+        setShowAddBannerModal(false);
+        loadMarketing();
+        alert('Promotional banner published successfully!');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create banner');
+    }
+  };
+
+  const handleCreateCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiClient.marketing.createCoupon(newCouponForm);
+      if (res.success) {
+        setShowAddCouponModal(false);
+        loadMarketing();
+        alert('Promotional coupon created successfully!');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to create coupon');
+    }
+  };
+
+  // Phase 11: In-App Notifications State
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [showNotificationsModal, setShowNotificationsModal] = useState(false);
+  const [showDispatchTestModal, setShowDispatchTestModal] = useState(false);
+  const [dispatchTestForm, setDispatchTestForm] = useState({
+    user_id: 1,
+    event_type: 'order_confirmed',
+    channels: ['in_app'],
+    data: { order_number: 'ORD-TEST-001', amount: '450.00', store_name: 'Utkal Fresh Mart' },
+  });
+
+  const loadNotifications = async () => {
+    try {
+      const res = await apiClient.notifications.getNotifications();
+      if (res.success) {
+        setNotifications(res.data.data || []);
+        setUnreadNotifCount(res.unread_count || 0);
+      }
+    } catch (err) {
+      console.error('Failed to load notifications', err);
+    }
+  };
+
+  const handleMarkNotificationRead = async (id: number) => {
+    try {
+      await apiClient.notifications.markAsRead(id);
+      loadNotifications();
+    } catch (err) {
+      console.error('Failed to mark read', err);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await apiClient.notifications.markAllAsRead();
+      loadNotifications();
+    } catch (err) {
+      console.error('Failed to mark all read', err);
+    }
+  };
+
+  const handleDispatchTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiClient.notifications.dispatchTest(dispatchTestForm);
+      if (res.success) {
+        setShowDispatchTestModal(false);
+        loadNotifications();
+        alert('Test notification dispatched across requested channels!');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to dispatch test notification');
+    }
+  };
+
   useEffect(() => {
     const savedToken = localStorage.getItem('odiamart_token');
     if (savedToken) {
@@ -207,6 +445,7 @@ export default function AdminApp() {
         setPermissions(res.data.permissions || []);
         loadStores();
         loadAuditLogs();
+        loadNotifications();
       }
     } catch {
       handleLogout();
@@ -387,6 +626,7 @@ export default function AdminApp() {
         setPermissions(res.data.permissions || []);
         loadStores();
         loadAuditLogs();
+        loadNotifications();
       }
     } catch (err: any) {
       alert(err.message || 'Login failed');
@@ -737,6 +977,48 @@ export default function AdminApp() {
             </button>
           )}
 
+          <button
+            onClick={() => {
+              setActiveTab('analytics');
+              loadAnalytics();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'analytics'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            📊 Analytics & Insights
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('support');
+              loadSupport();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'support'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            🎧 Support Desk ({supportTickets.length})
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('marketing');
+              loadMarketing();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'marketing'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            🎁 Marketing & Banners
+          </button>
+
           {hasAuditPerm && (
             <button
               onClick={() => setActiveTab('audit')}
@@ -746,9 +1028,27 @@ export default function AdminApp() {
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
-              Compliance Audit Trail ({auditLogs.length})
+              Audit Trail ({auditLogs.length})
             </button>
           )}
+
+          <div className="ml-auto flex items-center pb-2">
+            <button
+              onClick={() => {
+                setShowNotificationsModal(true);
+                loadNotifications();
+              }}
+              className="flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition shadow-sm"
+            >
+              <span>🔔</span>
+              <span>Notifications</span>
+              {unreadNotifCount > 0 && (
+                <span className="w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-[10px]">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Search and Filters Bar */}
@@ -2121,6 +2421,374 @@ export default function AdminApp() {
           </Card>
         )}
 
+        {/* Phase 11: Platform Analytics & Insights Tab */}
+        {activeTab === 'analytics' && (
+          <div className="space-y-6">
+            {/* Top Metric Cards */}
+            {analyticsOverview && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-200">
+                  <div className="text-xs uppercase font-bold text-emerald-800 tracking-wider">Gross Merchandise Value</div>
+                  <div className="text-2xl font-black text-[#14533D] mt-1">₹{analyticsOverview.gross_merchandise_value.toLocaleString()}</div>
+                  <div className="text-[11px] text-emerald-600 mt-1 font-medium">Today: ₹{analyticsOverview.gmv_today.toLocaleString()}</div>
+                </Card>
+
+                <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 border-blue-200">
+                  <div className="text-xs uppercase font-bold text-blue-800 tracking-wider">Platform Net Revenue</div>
+                  <div className="text-2xl font-black text-blue-900 mt-1">₹{analyticsOverview.platform_revenue.toLocaleString()}</div>
+                  <div className="text-[11px] text-blue-600 mt-1 font-medium">Comm: ₹{analyticsOverview.commission_revenue} • Delivery: ₹{analyticsOverview.delivery_revenue}</div>
+                </Card>
+
+                <Card className="bg-gradient-to-br from-amber-50 to-orange-50 border-amber-200">
+                  <div className="text-xs uppercase font-bold text-amber-800 tracking-wider">Fulfillment Orders</div>
+                  <div className="text-2xl font-black text-amber-900 mt-1">{analyticsOverview.completed_orders} / {analyticsOverview.total_orders}</div>
+                  <div className="text-[11px] text-amber-700 mt-1 font-medium">Today: {analyticsOverview.orders_today} • Cancelled: {analyticsOverview.cancelled_orders}</div>
+                </Card>
+
+                <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-200">
+                  <div className="text-xs uppercase font-bold text-purple-800 tracking-wider">Network Ecosystem</div>
+                  <div className="text-2xl font-black text-purple-900 mt-1">{analyticsOverview.total_customers} Users</div>
+                  <div className="text-[11px] text-purple-700 mt-1 font-medium">{analyticsOverview.active_stores} Stores • {analyticsOverview.active_riders} Active Riders</div>
+                </Card>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Store Performance Ranking */}
+              <Card>
+                <h3 className="font-bold text-base text-[#252B29] mb-4">🏆 Supermarket GMV & Commission Rankings</h3>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left text-gray-500 font-semibold uppercase">
+                        <th className="py-2.5 px-3">Supermarket</th>
+                        <th className="py-2.5 px-3">Town</th>
+                        <th className="py-2.5 px-3">Orders</th>
+                        <th className="py-2.5 px-3">Sales GMV</th>
+                        <th className="py-2.5 px-3">Commission</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {analyticsStores.map((st: any) => (
+                        <tr key={st.id} className="hover:bg-gray-50">
+                          <td className="py-2 px-3 font-bold text-[#14533D]">{st.name}</td>
+                          <td className="py-2 px-3 text-gray-600">{st.town || 'Odisha'}</td>
+                          <td className="py-2 px-3">{st.orders_count}</td>
+                          <td className="py-2 px-3 font-semibold">₹{st.total_sales_gmv}</td>
+                          <td className="py-2 px-3 text-emerald-700 font-bold">₹{st.commission_contributed}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+              {/* Delivery & Fleet Logistics */}
+              <Card>
+                <h3 className="font-bold text-base text-[#252B29] mb-4">🛵 Delivery SLA & Fleet Performance</h3>
+                {analyticsDelivery ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3 text-center">
+                      <div className="p-3 bg-gray-50 rounded-lg border">
+                        <div className="text-2xl font-bold text-[#14533D]">{analyticsDelivery.avg_delivery_time_minutes} min</div>
+                        <div className="text-xs text-gray-500 mt-1">Average Delivery Time</div>
+                      </div>
+                      <div className="p-3 bg-gray-50 rounded-lg border">
+                        <div className="text-2xl font-bold text-emerald-600">{analyticsDelivery.on_time_delivery_rate}%</div>
+                        <div className="text-xs text-gray-500 mt-1">On-Time SLA Delivery</div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-100 text-xs space-y-2">
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Active Riders on Shift:</span>
+                        <span className="font-bold text-emerald-900">{analyticsDelivery.active_riders} online / {analyticsDelivery.total_riders} registered</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Total Completed Doorstep Deliveries:</span>
+                        <span className="font-bold text-emerald-900">{analyticsDelivery.completed_deliveries} orders</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-8 text-center text-gray-500 text-xs">Loading delivery statistics...</div>
+                )}
+              </Card>
+            </div>
+
+            {/* Product Performance & Stock Alerts */}
+            {analyticsProducts && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                  <h3 className="font-bold text-base text-[#252B29] mb-4">🛒 Top Selling Grocery Products</h3>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-xs">
+                      <thead>
+                        <tr className="bg-gray-50 text-left text-gray-500 font-semibold uppercase">
+                          <th className="py-2 px-3">Product Name</th>
+                          <th className="py-2 px-3">Units Sold</th>
+                          <th className="py-2 px-3">Revenue</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {analyticsProducts.top_products?.map((p: any) => (
+                          <tr key={p.product_id} className="hover:bg-gray-50">
+                            <td className="py-2 px-3 font-medium text-gray-900">{p.product_name}</td>
+                            <td className="py-2 px-3">{p.units_sold}</td>
+                            <td className="py-2 px-3 font-semibold text-emerald-800">₹{p.total_revenue}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+
+                <Card>
+                  <h3 className="font-bold text-base text-[#252B29] mb-4">⚠️ Inventory Health & Stock Exceptions</h3>
+                  <div className="grid grid-cols-2 gap-3 mb-4">
+                    <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 text-center">
+                      <div className="text-2xl font-black text-amber-900">{analyticsProducts.low_stock_count}</div>
+                      <div className="text-xs text-amber-700 font-bold mt-1">Low Stock Items (≤ 5 units)</div>
+                    </div>
+                    <div className="p-4 bg-red-50 rounded-lg border border-red-200 text-center">
+                      <div className="text-2xl font-black text-red-900">{analyticsProducts.out_of_stock_count}</div>
+                      <div className="text-xs text-red-700 font-bold mt-1">Out of Stock Items</div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Low stock alerts are automatically dispatched to store managers to prevent ordering cancellations.
+                  </p>
+                </Card>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Phase 11: Support Desk Tab */}
+        {activeTab === 'support' && (
+          <Card>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-6 pb-4 border-b">
+              <div>
+                <h3 className="font-bold text-base text-[#252B29]">Customer Support Desk & Ticket Queues</h3>
+                <p className="text-xs text-gray-500">Manage customer complaints, late deliveries, order cancellations, and refunds.</p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={supportFilter}
+                  onChange={(e) => {
+                    setSupportFilter(e.target.value);
+                    loadSupport();
+                  }}
+                  className="text-xs border rounded-lg p-2 bg-white"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="open">Open</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="resolved">Resolved</option>
+                  <option value="closed">Closed</option>
+                </select>
+
+                <Button size="sm" variant="secondary" onClick={() => loadSupport()}>
+                  Refresh Tickets
+                </Button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200 text-xs">
+                <thead>
+                  <tr className="bg-gray-50 text-left text-gray-500 font-semibold uppercase font-mono">
+                    <th className="py-2.5 px-3">Ticket #</th>
+                    <th className="py-2.5 px-3">Subject</th>
+                    <th className="py-2.5 px-3">Customer</th>
+                    <th className="py-2.5 px-3">Category</th>
+                    <th className="py-2.5 px-3">Priority</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Created</th>
+                    <th className="py-2.5 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {supportTickets.map((t) => (
+                    <tr key={t.id} className="hover:bg-gray-50">
+                      <td className="py-2.5 px-3 font-mono font-bold text-[#14533D]">{t.ticket_number}</td>
+                      <td className="py-2.5 px-3 font-medium text-gray-900">{t.subject}</td>
+                      <td className="py-2.5 px-3">{t.user?.name || 'Customer'}</td>
+                      <td className="py-2.5 px-3 capitalize">{t.category?.replace(/_/g, ' ')}</td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          t.priority === 'urgent' ? 'bg-red-100 text-red-800' :
+                          t.priority === 'high' ? 'bg-orange-100 text-orange-800' :
+                          'bg-gray-100 text-gray-800'
+                        }`}>
+                          {t.priority}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          t.status === 'resolved' ? 'bg-green-100 text-green-800' :
+                          t.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                          t.status === 'closed' ? 'bg-gray-200 text-gray-800' :
+                          'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {t.status.replace(/_/g, ' ')}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-gray-500">{new Date(t.created_at || '').toLocaleDateString()}</td>
+                      <td className="py-2.5 px-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => openTicketThread(t)}>
+                          Open Thread
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                  {supportTickets.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-gray-400">
+                        No support tickets in this queue.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {/* Phase 11: Marketing (Banners & Coupons) Tab */}
+        {activeTab === 'marketing' && (
+          <div className="space-y-6">
+            <div className="flex border-b border-gray-200 gap-4 mb-4">
+              <button
+                onClick={() => setMarketingSubTab('banners')}
+                className={`pb-2 text-sm font-bold border-b-2 transition ${
+                  marketingSubTab === 'banners' ? 'border-[#14533D] text-[#14533D]' : 'border-transparent text-gray-500'
+                }`}
+              >
+                Promotional Hero Banners
+              </button>
+              <button
+                onClick={() => setMarketingSubTab('coupons')}
+                className={`pb-2 text-sm font-bold border-b-2 transition ${
+                  marketingSubTab === 'coupons' ? 'border-[#14533D] text-[#14533D]' : 'border-transparent text-gray-500'
+                }`}
+              >
+                Discount Coupons & Vouchers
+              </button>
+            </div>
+
+            {marketingSubTab === 'banners' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <div className="flex items-center gap-3">
+                    <select
+                      value={bannerPlacementFilter}
+                      onChange={(e) => {
+                        setBannerPlacementFilter(e.target.value as any);
+                        loadMarketing();
+                      }}
+                      className="text-xs border rounded-lg p-2 bg-white"
+                    >
+                      <option value="home_hero">Home Screen Hero</option>
+                      <option value="category_banner">Category Top</option>
+                      <option value="store_hero">Store Header</option>
+                      <option value="checkout_banner">Checkout Offer</option>
+                    </select>
+                  </div>
+                  <Button size="sm" variant="primary" onClick={() => setShowAddBannerModal(true)}>
+                    + Add New Banner
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {marketingBanners.map((b) => (
+                    <div key={b.id} className="border rounded-xl overflow-hidden bg-white shadow-sm flex flex-col">
+                      <img src={b.image_url} alt={b.title} className="h-32 w-full object-cover bg-gray-100" />
+                      <div className="p-3 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="font-bold text-sm text-[#252B29]">{b.title}</div>
+                          {b.title_or && <div className="text-xs text-gray-500 font-odia">{b.title_or}</div>}
+                          <div className="text-[11px] text-gray-400 mt-1">Placement: {b.placement} • Order: {b.sort_order}</div>
+                        </div>
+                        <div className="flex justify-between items-center mt-3 pt-2 border-t text-xs">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${b.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
+                            {b.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                          <button
+                            onClick={async () => {
+                              if (confirm('Delete this banner?')) {
+                                await apiClient.marketing.deleteBanner(b.id);
+                                loadMarketing();
+                              }
+                            }}
+                            className="text-red-600 hover:underline font-medium"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {marketingBanners.length === 0 && (
+                    <div className="col-span-3 py-8 text-center text-gray-400 text-xs">
+                      No promotional banners uploaded for placement '{bannerPlacementFilter}'.
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
+
+            {marketingSubTab === 'coupons' && (
+              <Card>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="font-bold text-base text-[#252B29]">Active Promotional Coupons</h3>
+                  <Button size="sm" variant="primary" onClick={() => setShowAddCouponModal(true)}>
+                    + Create Coupon Code
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead>
+                      <tr className="bg-gray-50 text-left text-gray-500 font-semibold uppercase font-mono">
+                        <th className="py-2.5 px-3">Code</th>
+                        <th className="py-2.5 px-3">Campaign Title</th>
+                        <th className="py-2.5 px-3">Discount</th>
+                        <th className="py-2.5 px-3">Min Order</th>
+                        <th className="py-2.5 px-3">Max Disc</th>
+                        <th className="py-2.5 px-3">Per-User Limit</th>
+                        <th className="py-2.5 px-3">Used</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {marketingCoupons.map((c) => (
+                        <tr key={c.id} className="hover:bg-gray-50">
+                          <td className="py-2.5 px-3 font-mono font-bold text-[#14533D]">{c.code}</td>
+                          <td className="py-2.5 px-3 font-medium text-gray-900">{c.title}</td>
+                          <td className="py-2.5 px-3 font-bold text-emerald-700">
+                            {c.discount_type === 'percentage' ? `${c.discount_value}%` : `₹${c.discount_value}`}
+                          </td>
+                          <td className="py-2.5 px-3">₹{c.min_order_amount}</td>
+                          <td className="py-2.5 px-3">{c.max_discount_amount ? `₹${c.max_discount_amount}` : 'No cap'}</td>
+                          <td className="py-2.5 px-3">{c.per_user_limit || 1} time(s)</td>
+                          <td className="py-2.5 px-3">{c.used_count || 0}</td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-800">
+                              Active
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
         {/* Detailed Store Inspection Drawer / Modal */}
         {detailedStore && (
           <Modal
@@ -2722,6 +3390,394 @@ export default function AdminApp() {
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <Button type="button" variant="outline" size="sm" onClick={() => setShowProfile(false)}>Cancel</Button>
                 <Button type="submit" variant="primary" size="sm" isLoading={passLoading}>Update Password</Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 11: Support Ticket Thread & Reply Modal */}
+        {selectedTicket && (
+          <Modal
+            isOpen={true}
+            onClose={() => setSelectedTicket(null)}
+            title={`Support Ticket: ${selectedTicket.ticket_number}`}
+            maxWidth="2xl"
+          >
+            <div className="space-y-4 text-xs">
+              <div className="p-3 bg-gray-50 rounded-xl border flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <div className="font-bold text-sm text-[#252B29]">{selectedTicket.subject}</div>
+                  <div className="text-gray-500 mt-0.5">
+                    Customer: <span className="font-semibold text-gray-800">{selectedTicket.user?.name}</span> ({selectedTicket.user?.phone || 'No phone'})
+                    {selectedTicket.order && (
+                      <span className="ml-2 px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded font-mono">
+                        Order #{selectedTicket.order.order_number}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    selectedTicket.status === 'resolved' ? 'bg-green-100 text-green-800' :
+                    selectedTicket.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                    'bg-yellow-100 text-yellow-800'
+                  }`}>
+                    {selectedTicket.status.replace(/_/g, ' ')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-gray-100 text-gray-700">
+                    {selectedTicket.priority} Priority
+                  </span>
+                </div>
+              </div>
+
+              {/* Status Update Quick Bar */}
+              <div className="flex flex-wrap items-center justify-between p-2.5 bg-emerald-50/50 rounded-lg border border-emerald-100 gap-2">
+                <span className="text-emerald-900 font-bold">Quick Actions:</span>
+                <div className="flex gap-2">
+                  {selectedTicket.status !== 'in_progress' && (
+                    <Button size="sm" variant="secondary" onClick={() => handleTicketStatusChange('in_progress')}>
+                      Mark In Progress
+                    </Button>
+                  )}
+                  {selectedTicket.status !== 'resolved' && (
+                    <Button size="sm" variant="primary" onClick={() => {
+                      const notes = prompt('Enter resolution summary:');
+                      if (notes) handleTicketStatusChange('resolved', notes);
+                    }}>
+                      Resolve Ticket
+                    </Button>
+                  )}
+                  {selectedTicket.status !== 'closed' && (
+                    <Button size="sm" variant="outline" onClick={() => handleTicketStatusChange('closed')}>
+                      Close
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Conversation Messages */}
+              <div className="border rounded-xl p-3 max-h-72 overflow-y-auto space-y-3 bg-gray-50/50">
+                {ticketMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`p-3 rounded-xl max-w-[85%] text-xs ${
+                      msg.is_internal_note
+                        ? 'bg-amber-50 border border-amber-200 ml-auto'
+                        : msg.sender_type === 'customer'
+                        ? 'bg-white border mr-auto'
+                        : 'bg-emerald-50 border border-emerald-200 ml-auto'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center mb-1 gap-2 text-[10px]">
+                      <span className="font-bold">
+                        {msg.is_internal_note
+                          ? '🔒 Staff Internal Note'
+                          : msg.sender?.name || (msg.sender_type === 'agent' ? 'Support Agent' : 'Customer')}
+                      </span>
+                      <span className="text-gray-400">{new Date(msg.created_at || '').toLocaleTimeString()}</span>
+                    </div>
+                    <div className="text-gray-800 whitespace-pre-line">{msg.message}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Reply Form */}
+              {selectedTicket.status !== 'closed' && (
+                <form onSubmit={handleSendReply} className="space-y-2 pt-2 border-t">
+                  <textarea
+                    rows={2}
+                    className="w-full border rounded-lg p-2.5 text-xs bg-white focus:ring-1 focus:ring-[#14533D]"
+                    placeholder="Type your response to the customer or internal note..."
+                    value={ticketReplyText}
+                    onChange={(e) => setTicketReplyText(e.target.value)}
+                    required
+                  />
+
+                  <div className="flex justify-between items-center">
+                    <label className="flex items-center gap-1.5 cursor-pointer text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={isInternalStaffNote}
+                        onChange={(e) => setIsInternalStaffNote(e.target.checked)}
+                        className="rounded text-amber-600"
+                      />
+                      <span>Mark as internal staff note (hidden from customer)</span>
+                    </label>
+
+                    <Button type="submit" variant="primary" size="sm">
+                      {isInternalStaffNote ? 'Post Internal Note' : 'Send Reply to Customer'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </Modal>
+        )}
+
+        {/* Phase 11: Add Banner Modal */}
+        {showAddBannerModal && (
+          <Modal isOpen={true} onClose={() => setShowAddBannerModal(false)} title="Publish Promotional Banner">
+            <form onSubmit={handleCreateBanner} className="space-y-3 text-xs">
+              <Input
+                label="Campaign Banner Title"
+                placeholder="e.g. Odia Rice & Dal Festival"
+                value={newBannerForm.title}
+                onChange={(e) => setNewBannerForm({ ...newBannerForm, title: e.target.value })}
+                required
+              />
+
+              <Input
+                label="Odia Title (ଓଡ଼ିଆ ସମ୍ବାଦ)"
+                placeholder="e.g. ଚାଉଳ ଏବଂ ଡାଲି ମହୋତ୍ସବ"
+                value={newBannerForm.title_or}
+                onChange={(e) => setNewBannerForm({ ...newBannerForm, title_or: e.target.value })}
+              />
+
+              <Input
+                label="Image Web URL (CDN / S3 / Direct Link)"
+                placeholder="https://images.unsplash.com/..."
+                value={newBannerForm.image_url}
+                onChange={(e) => setNewBannerForm({ ...newBannerForm, image_url: e.target.value })}
+                required
+              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Placement Screen</label>
+                  <select
+                    value={newBannerForm.placement}
+                    onChange={(e) => setNewBannerForm({ ...newBannerForm, placement: e.target.value as any })}
+                    className="w-full border rounded-lg p-2 bg-white"
+                  >
+                    <option value="home_hero">Home Screen Hero</option>
+                    <option value="category_banner">Category Top</option>
+                    <option value="store_hero">Store Header</option>
+                    <option value="checkout_banner">Checkout Offer</option>
+                  </select>
+                </div>
+
+                <Input
+                  label="Display Priority Order"
+                  type="number"
+                  value={newBannerForm.sort_order}
+                  onChange={(e) => setNewBannerForm({ ...newBannerForm, sort_order: Number(e.target.value) })}
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddBannerModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
+                  Publish Banner
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 11: Add Coupon Modal */}
+        {showAddCouponModal && (
+          <Modal isOpen={true} onClose={() => setShowAddCouponModal(false)} title="Create Promotional Coupon">
+            <form onSubmit={handleCreateCoupon} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Coupon Code (Auto Uppercase)"
+                  placeholder="e.g. UTKAL10"
+                  value={newCouponForm.code}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, code: e.target.value.toUpperCase() })}
+                  required
+                />
+                <Input
+                  label="Campaign Title"
+                  placeholder="e.g. 10% Off on Groceries"
+                  value={newCouponForm.title}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, title: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Discount Type</label>
+                  <select
+                    value={newCouponForm.discount_type}
+                    onChange={(e) => setNewCouponForm({ ...newCouponForm, discount_type: e.target.value as any })}
+                    className="w-full border rounded-lg p-2 bg-white"
+                  >
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="fixed">Fixed Amount (₹)</option>
+                  </select>
+                </div>
+
+                <Input
+                  label="Discount Value"
+                  type="number"
+                  step="0.1"
+                  value={newCouponForm.discount_value}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, discount_value: Number(e.target.value) })}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <Input
+                  label="Min Order (₹)"
+                  type="number"
+                  value={newCouponForm.min_order_amount}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, min_order_amount: Number(e.target.value) })}
+                  required
+                />
+                <Input
+                  label="Max Discount Cap (₹)"
+                  type="number"
+                  value={newCouponForm.max_discount_amount}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, max_discount_amount: Number(e.target.value) })}
+                />
+                <Input
+                  label="Per-User Usage Limit"
+                  type="number"
+                  value={newCouponForm.per_user_limit}
+                  onChange={(e) => setNewCouponForm({ ...newCouponForm, per_user_limit: Number(e.target.value) })}
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowAddCouponModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
+                  Create Coupon
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+
+        {/* Phase 11: In-App Notifications Center Modal */}
+        {showNotificationsModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowNotificationsModal(false)}
+            title="Notification Center & Channels"
+            maxWidth="xl"
+          >
+            <div className="space-y-4 text-xs">
+              <div className="flex justify-between items-center p-3 bg-gray-50 rounded-xl border">
+                <div>
+                  <span className="font-bold text-gray-900">{unreadNotifCount} unread notifications</span>
+                  <div className="text-[11px] text-gray-500">In-App, FCM, SMS, WhatsApp, Email</div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => handleMarkAllNotificationsRead()}>
+                    Mark All Read
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setShowDispatchTestModal(true)}>
+                    + Dispatch Test Alert
+                  </Button>
+                </div>
+              </div>
+
+              <div className="divide-y border rounded-xl max-h-80 overflow-y-auto bg-white">
+                {notifications.map((n) => (
+                  <div key={n.id} className={`p-3 flex justify-between items-start gap-3 ${!n.read_at ? 'bg-emerald-50/40' : ''}`}>
+                    <div className="flex items-start gap-2">
+                      <span className="text-base mt-0.5">{n.channel === 'in_app' ? '🔔' : '📱'}</span>
+                      <div>
+                        <div className="font-bold text-gray-900">{n.title}</div>
+                        {n.title_or && <div className="text-[11px] text-emerald-800 font-odia">{n.title_or}</div>}
+                        <div className="text-gray-600 mt-1">{n.body}</div>
+                        <div className="text-[10px] text-gray-400 mt-1">
+                          {n.event_type} • {new Date(n.created_at || '').toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!n.read_at && (
+                      <button
+                        onClick={() => handleMarkNotificationRead(n.id)}
+                        className="text-[11px] text-[#14533D] font-bold hover:underline whitespace-nowrap"
+                      >
+                        Mark Read
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {notifications.length === 0 && (
+                  <div className="py-8 text-center text-gray-400">
+                    No notifications yet.
+                  </div>
+                )}
+              </div>
+            </div>
+          </Modal>
+        )}
+
+        {/* Phase 11: Dispatch Test Notification Modal */}
+        {showDispatchTestModal && (
+          <Modal isOpen={true} onClose={() => setShowDispatchTestModal(false)} title="Test Notification Dispatcher">
+            <form onSubmit={handleDispatchTest} className="space-y-3 text-xs">
+              <Input
+                label="Target User ID"
+                type="number"
+                value={dispatchTestForm.user_id}
+                onChange={(e) => setDispatchTestForm({ ...dispatchTestForm, user_id: Number(e.target.value) })}
+                required
+              />
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Event Type</label>
+                <select
+                  value={dispatchTestForm.event_type}
+                  onChange={(e) => setDispatchTestForm({ ...dispatchTestForm, event_type: e.target.value })}
+                  className="w-full border rounded-lg p-2 bg-white"
+                >
+                  <option value="order_confirmed">order_confirmed</option>
+                  <option value="store_accepted_order">store_accepted_order</option>
+                  <option value="order_packed">order_packed</option>
+                  <option value="rider_assigned">rider_assigned</option>
+                  <option value="order_picked_up">order_picked_up</option>
+                  <option value="order_delivered">order_delivered</option>
+                  <option value="order_cancelled">order_cancelled</option>
+                  <option value="refund_status">refund_status</option>
+                  <option value="low_stock_alert">low_stock_alert</option>
+                  <option value="store_verification_status">store_verification_status</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">Channels to Broadcast</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {['in_app', 'fcm', 'sms', 'whatsapp', 'email'].map((ch) => (
+                    <label key={ch} className="flex items-center gap-1.5 p-2 border rounded-lg cursor-pointer bg-gray-50">
+                      <input
+                        type="checkbox"
+                        checked={dispatchTestForm.channels.includes(ch)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setDispatchTestForm({ ...dispatchTestForm, channels: [...dispatchTestForm.channels, ch] });
+                          } else {
+                            setDispatchTestForm({ ...dispatchTestForm, channels: dispatchTestForm.channels.filter((c) => c !== ch) });
+                          }
+                        }}
+                      />
+                      <span className="capitalize">{ch}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowDispatchTestModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
+                  Send Test Broadcast
+                </Button>
               </div>
             </form>
           </Modal>

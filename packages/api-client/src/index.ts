@@ -48,6 +48,16 @@ import type {
   FinancialLedgerEntry,
   FinancialAccount,
   FinanceDashboardMetrics,
+  NotificationTemplate,
+  AppNotification,
+  SupportTicket,
+  SupportMessage,
+  Review,
+  Banner,
+  LoyaltyAccount,
+  LoyaltyTransaction,
+  AdminAnalyticsOverview,
+  StoreAnalyticsMetrics,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -1312,6 +1322,214 @@ export class OdiaMartApiClient {
 
     getDashboard: () =>
       this.request<{ success: boolean; data: FinanceDashboardMetrics }>('/finance/dashboard'),
+  };
+
+  // ==========================================
+  // PHASE 11: NOTIFICATIONS, ANALYTICS, SUPPORT & MARKETING
+  // ==========================================
+
+  notifications = {
+    getNotifications: (params?: { unread_only?: boolean; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.unread_only) query.append('unread_only', 'true');
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: AppNotification[]; total: number; current_page: number; last_page: number };
+        unread_count: number;
+      }>(`/notifications?${query.toString()}`);
+    },
+
+    markAsRead: (id: number) =>
+      this.request<{ success: boolean; message: string }>(`/notifications/${id}/read`, {
+        method: 'POST',
+      }),
+
+    markAllAsRead: () =>
+      this.request<{ success: boolean; message: string; updated_count: number }>('/notifications/read-all', {
+        method: 'POST',
+      }),
+
+    dispatchTest: (data: { user_id: number; event_type: string; channels?: string[]; data?: any }) =>
+      this.request<{ success: boolean; message: string; results: any }>('/notifications/dispatch-test', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getTemplates: () =>
+      this.request<{ success: boolean; data: NotificationTemplate[] }>('/notifications/templates'),
+
+    saveTemplate: (data: Partial<NotificationTemplate>) =>
+      this.request<{ success: boolean; message: string; data: NotificationTemplate }>('/notifications/templates', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+  };
+
+  analytics = {
+    getAdminOverview: () =>
+      this.request<{ success: boolean; data: AdminAnalyticsOverview }>('/analytics/admin/overview'),
+
+    getAdminStores: (limit = 10) =>
+      this.request<{ success: boolean; data: any[] }>(`/analytics/admin/stores?limit=${limit}`),
+
+    getAdminDelivery: () =>
+      this.request<{ success: boolean; data: any }>('/analytics/admin/delivery'),
+
+    getAdminProducts: (limit = 10) =>
+      this.request<{ success: boolean; data: any }>(`/analytics/admin/products?limit=${limit}`),
+
+    getStoreMetrics: (storeId: number) =>
+      this.request<{ success: boolean; store_id: number; data: StoreAnalyticsMetrics }>(`/analytics/store/${storeId}`),
+  };
+
+  support = {
+    getTickets: (params?: { status?: string; category?: string; page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.status) query.append('status', params.status);
+      if (params?.category) query.append('category', params.category);
+      if (params?.page) query.append('page', params.page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: SupportTicket[]; total: number; current_page: number; last_page: number };
+      }>(`/support/tickets?${query.toString()}`);
+    },
+
+    createTicket: (data: {
+      subject: string;
+      category: string;
+      message: string;
+      order_id?: number | null;
+      store_id?: number | null;
+      priority?: string;
+      attachments?: string[];
+    }) =>
+      this.request<{ success: boolean; message: string; data: SupportTicket }>('/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getTicket: (id: number) =>
+      this.request<{ success: boolean; data: { ticket: SupportTicket; messages: SupportMessage[] } }>(
+        `/support/tickets/${id}`
+      ),
+
+    addMessage: (id: number, data: { message: string; attachments?: string[]; is_internal_note?: boolean }) =>
+      this.request<{ success: boolean; message: string; data: SupportMessage }>(`/support/tickets/${id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    assignTicket: (id: number, assigned_to: number) =>
+      this.request<{ success: boolean; message: string; data: SupportTicket }>(`/support/tickets/${id}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({ assigned_to }),
+      }),
+
+    updateStatus: (id: number, data: { status: string; resolution_notes?: string }) =>
+      this.request<{ success: boolean; message: string; data: SupportTicket }>(`/support/tickets/${id}/status`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    rateTicket: (id: number, rating: number) =>
+      this.request<{ success: boolean; message: string; data: SupportTicket }>(`/support/tickets/${id}/rate`, {
+        method: 'POST',
+        body: JSON.stringify({ rating }),
+      }),
+  };
+
+  marketing = {
+    getBanners: (placement = 'home_hero') =>
+      this.request<{ success: boolean; data: Banner[] }>(`/marketing/banners?placement=${placement}`),
+
+    createBanner: (data: Partial<Banner>) =>
+      this.request<{ success: boolean; message: string; data: Banner }>('/marketing/banners', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateBanner: (id: number, data: Partial<Banner>) =>
+      this.request<{ success: boolean; message: string; data: Banner }>(`/marketing/banners/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    deleteBanner: (id: number) =>
+      this.request<{ success: boolean; message: string }>(`/marketing/banners/${id}`, {
+        method: 'DELETE',
+      }),
+
+    getCoupons: (storeId?: number) => {
+      const q = storeId ? `?store_id=${storeId}` : '';
+      return this.request<{ success: boolean; data: Coupon[] }>(`/marketing/coupons${q}`);
+    },
+
+    createCoupon: (data: Partial<Coupon>) =>
+      this.request<{ success: boolean; message: string; data: Coupon }>('/marketing/coupons', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    validateCoupon: (data: { code: string; subtotal: number; store_id?: number }) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { coupon: Coupon; discount_amount: number; is_free_delivery: boolean; final_amount: number };
+      }>('/marketing/coupons/validate', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getFavourites: () =>
+      this.request<{ success: boolean; data: { stores: Store[]; products: Product[] } }>('/marketing/favourites'),
+
+    toggleFavourite: (data: { favourable_type: 'store' | 'product'; favourable_id: number }) =>
+      this.request<{ success: boolean; is_favourite: boolean; message: string }>('/marketing/favourites/toggle', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getProductReviews: (productId: number) =>
+      this.request<{
+        success: boolean;
+        product_id: number;
+        average_rating: number;
+        total_reviews: number;
+        data: Review[];
+      }>(`/marketing/reviews/product/${productId}`),
+
+    submitReview: (data: {
+      product_id: number;
+      rating: number;
+      comment: string;
+      title?: string;
+      order_id?: number;
+      store_id?: number;
+      images?: string[];
+    }) =>
+      this.request<{ success: boolean; message: string; data: Review }>('/marketing/reviews', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    replyToReview: (id: number, store_reply: string) =>
+      this.request<{ success: boolean; message: string; data: Review }>(`/marketing/reviews/${id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ store_reply }),
+      }),
+
+    getLoyaltyAccount: () =>
+      this.request<{
+        success: boolean;
+        data: { account: LoyaltyAccount; rupee_equivalent: number; transactions: LoyaltyTransaction[] };
+      }>('/marketing/loyalty'),
+
+    redeemLoyaltyPoints: (data: { points: number; order_id?: number }) =>
+      this.request<{ success: boolean; message: string; data: LoyaltyTransaction }>('/marketing/loyalty/redeem', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   };
 }
 
