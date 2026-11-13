@@ -34,6 +34,10 @@ import type {
   CustomerReorderResponse,
   CustomerSupportTicket,
   Order,
+  OrderStatusHistoryEntry,
+  OrderSubstitution,
+  Payment,
+  Refund,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -943,6 +947,108 @@ export class OdiaMartApiClient {
       }>('/customer/support/tickets', {
         method: 'POST',
         body: JSON.stringify(data),
+      }),
+  };
+
+  // ==========================================
+  // PHASE 8: ORDER & PAYMENT MANAGEMENT METHODS
+  // ==========================================
+  orders = {
+    checkout: (
+      data: {
+        store_id: number;
+        branch_id?: number;
+        delivery_address_id?: number;
+        recipient_name?: string;
+        recipient_phone?: string;
+        address_line1?: string;
+        pincode?: string;
+        items: Array<{ store_product_id: number; quantity: number }>;
+        payment_method: 'cash_on_delivery' | 'upi' | 'card';
+        payment_provider?: 'cod' | 'manual_upi' | 'simulator' | 'razorpay' | 'stripe';
+        coupon_code?: string;
+        tip_amount?: number;
+        special_instructions?: string;
+        simulate_failure?: boolean;
+      },
+      idempotencyKey?: string
+    ) => {
+      const headers: Record<string, string> = {};
+      if (idempotencyKey) {
+        headers['X-Idempotency-Key'] = idempotencyKey;
+      }
+      return this.request<{
+        success: boolean;
+        message: string;
+        data: { order: Order; payment: Payment };
+      }>('/orders/checkout', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(data),
+      });
+    },
+
+    getOrder: (orderNumber: string) =>
+      this.request<{
+        success: boolean;
+        data: Order;
+      }>(`/orders/${orderNumber}`),
+
+    getStatusHistory: (orderNumber: string) =>
+      this.request<ApiResponse<OrderStatusHistoryEntry[]>>(`/orders/${orderNumber}/status-history`),
+
+    transition: (orderNumber: string, status: string, reason?: string, notes?: string, riderId?: number) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { order: Order };
+      }>(`/orders/${orderNumber}/transition`, {
+        method: 'POST',
+        body: JSON.stringify({ status, reason, notes, rider_id: riderId }),
+      }),
+
+    refund: (
+      orderNumber: string,
+      data: {
+        amount: number;
+        reason: string;
+        items?: Array<{ order_item_id: number; quantity: number; amount: number; condition?: string }>;
+      }
+    ) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { refund: Refund };
+      }>(`/orders/${orderNumber}/refunds`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    proposeSubstitution: (
+      orderNumber: string,
+      data: {
+        original_order_item_id: number;
+        substitute_store_product_id: number;
+        notes?: string;
+      }
+    ) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { substitution: OrderSubstitution };
+      }>(`/orders/${orderNumber}/substitutions`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    respondSubstitution: (substitutionId: number, accept: boolean) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { substitution: OrderSubstitution };
+      }>(`/orders/substitutions/${substitutionId}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({ accept }),
       }),
   };
 }

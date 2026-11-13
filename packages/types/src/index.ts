@@ -957,6 +957,33 @@ export type OrderStatus =
   | 'delivered'
   | 'cancelled';
 
+export type OrderLifecycleStatus =
+  | 'pending_payment'
+  | 'confirmed'
+  | 'accepted'
+  | 'picking'
+  | 'packed'
+  | 'rider_assigned'
+  | 'picked_up'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'rejected'
+  | 'cancelled'
+  | 'payment_failed';
+
+export type RefundStatus = 'none' | 'pending' | 'partial' | 'full';
+
+export type PaymentProvider = 'cod' | 'manual_upi' | 'simulator' | 'razorpay' | 'stripe';
+
+export type PaymentGatewayStatus =
+  | 'initiated'
+  | 'pending'
+  | 'authorized'
+  | 'captured'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded';
+
 export interface OrderStatusLog {
   id: number;
   order_id: number;
@@ -1104,6 +1131,128 @@ export interface CustomerReorderResponse {
   all_available: boolean;
   unavailable_count: number;
 }
+
+// ==========================================
+// PHASE 8: ORDER & PAYMENT MANAGEMENT
+// ==========================================
+
+export interface OrderAddress {
+  id: number;
+  order_id: number;
+  address_type: 'shipping' | 'billing';
+  recipient_name: string;
+  recipient_phone: string;
+  address_line1: string;
+  address_line2?: string | null;
+  landmark?: string | null;
+  city: string;
+  district: string;
+  state: string;
+  pincode: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface OrderStatusHistoryEntry {
+  id: number;
+  order_id: number;
+  from_status?: string | null;
+  to_status: string;
+  changed_by_user_id?: number | null;
+  changed_by_role: string;
+  reason?: string | null;
+  notes?: string | null;
+  metadata?: Record<string, any> | null;
+  created_at: string;
+  changed_by_user?: User;
+}
+
+export interface OrderCancellation {
+  id: number;
+  order_id: number;
+  cancelled_by_user_id: number;
+  cancelled_by_role: string;
+  reason_code: string;
+  reason_description?: string | null;
+  refund_required: boolean;
+  refund_amount: number;
+  status: 'pending' | 'processed' | 'declined';
+  created_at: string;
+}
+
+export interface OrderSubstitution {
+  id: number;
+  order_id: number;
+  original_order_item_id: number;
+  substitute_store_product_id: number;
+  substitute_product_name: string;
+  original_price: number;
+  substitute_price: number;
+  price_difference: number;
+  status: 'proposed' | 'accepted_by_customer' | 'rejected_by_customer';
+  notes?: string | null;
+  created_at: string;
+  substitute_store_product?: StoreProduct;
+}
+
+export interface PaymentTransaction {
+  id: number;
+  payment_id: number;
+  transaction_type: 'charge' | 'authorization' | 'capture' | 'refund' | 'void';
+  amount: number;
+  status: 'success' | 'failed' | 'pending';
+  gateway_reference?: string | null;
+  error_details?: string | null;
+  created_at: string;
+}
+
+export interface RefundItem {
+  id: number;
+  refund_id: number;
+  order_item_id: number;
+  quantity: number;
+  amount: number;
+  condition: 'resellable' | 'damaged' | 'missing' | 'rejected_substitution';
+  reason?: string | null;
+}
+
+export interface Refund {
+  id: number;
+  uuid: string;
+  payment_id: number;
+  order_id: number;
+  refund_number: string;
+  amount: number;
+  reason: string;
+  status: 'pending' | 'processed' | 'failed';
+  gateway_refund_id?: string | null;
+  processed_at?: string | null;
+  created_at: string;
+  items?: RefundItem[];
+}
+
+export interface Payment {
+  id: number;
+  uuid: string;
+  order_id: number;
+  payment_number: string;
+  customer_id: number;
+  provider: PaymentProvider;
+  method: 'cash' | 'upi' | 'card' | 'netbanking' | 'wallet';
+  currency: string;
+  amount: number;
+  status: PaymentGatewayStatus;
+  transaction_reference?: string | null;
+  gateway_order_id?: string | null;
+  gateway_payment_id?: string | null;
+  failure_code?: string | null;
+  failure_reason?: string | null;
+  captured_at?: string | null;
+  created_at: string;
+  transactions?: PaymentTransaction[];
+  refunds?: Refund[];
+}
+
 
 
 

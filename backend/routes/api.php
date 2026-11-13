@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CustomerMarketplaceController;
+use App\Http\Controllers\Api\V1\Order\OrderManagementController;
 use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
@@ -392,5 +393,20 @@ Route::prefix('v1')->group(function () {
             Route::post('/favourites/toggle', [CustomerMarketplaceController::class, 'toggleFavourite']);
             Route::post('/support/tickets', [CustomerMarketplaceController::class, 'createSupportTicket']);
         });
+    });
+
+    // ==========================================
+    // Phase 8: Central Order & Payment Management
+    // ==========================================
+    Route::post('/webhooks/payments/{provider}', [OrderManagementController::class, 'handleWebhook']);
+
+    Route::prefix('orders')->middleware(['auth:sanctum'])->group(function () {
+        Route::post('/checkout', [OrderManagementController::class, 'checkout']);
+        Route::get('/{orderNumber}', [OrderManagementController::class, 'show']);
+        Route::get('/{orderNumber}/status-history', [OrderManagementController::class, 'getStatusHistory']);
+        Route::post('/{orderNumber}/transition', [OrderManagementController::class, 'transition']);
+        Route::post('/{orderNumber}/refunds', [OrderManagementController::class, 'refund']);
+        Route::post('/{orderNumber}/substitutions', [OrderManagementController::class, 'proposeSubstitution']);
+        Route::post('/substitutions/{id}/respond', [OrderManagementController::class, 'respondSubstitution']);
     });
 });

@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (77 tests, 450 assertions):
+# Run backend PHPUnit / Pest tests (86 tests, 507 assertions):
 cd backend
 php artisan test
 
@@ -216,6 +216,28 @@ pnpm build
 - **Delivery Charges Policy**: Orders under ₹500 have a ₹29 delivery fee; orders ₹500 and above receive **FREE Delivery**.
 - **Secure 4-Digit Handover OTP**: Generated at checkout and provided to delivery rider upon doorstep handover.
 - **Real-Time Order Tracking**: 5-step visual delivery tracker, order cancellation support, and 1-click reorder.
+
+---
+
+## 💳 Phase 8 Order Lifecycle, Payments & Idempotency Management
+
+### 1. Database Architecture & New Tables
+- **`carts` & `cart_items`**: Server-side cart management supporting single-supermarket isolation.
+- **`orders`**: Enhanced with lifecycle timestamps (`confirmed_at`, `picked_up_at`, `delivered_at`) and delivery OTP verification.
+- **`order_addresses`**: Permanent immutable address snapshots for delivery destinations.
+- **`order_status_history`**: Complete state transition audit ledger tracking old and new status, reasons, and actors.
+- **`order_cancellations`**: Structured cancellation logging with reason categories, cancellation fees, and refund flags.
+- **`order_substitutions`**: Out-of-stock product replacement proposal and customer approval workflow.
+- **`payments` & `payment_transactions`**: Provider-independent payment ledger tracking authorizations, captures, declines, and gateway transaction IDs.
+- **`refunds` & `refund_items`**: Full and partial refund processing tracking line-item disposition (`resellable`, `damaged`, `missing`, `rejected_substitution`).
+- **`payment_webhooks`**: Cryptographically verified gateway webhooks logging SHA-256 payload hashes and event statuses.
+- **`api_idempotency_keys`**: Transactional deduplication via `X-Idempotency-Key` preventing double-charges and race conditions.
+
+### 2. Core Architectural Components
+- **Strict Order State Machine (`OrderStateMachine`)**: Enforces deterministic forward transitions (`pending_payment` $\rightarrow$ `confirmed` $\rightarrow$ `accepted` $\rightarrow$ `picking` $\rightarrow$ `packed` $\rightarrow$ `rider_assigned` $\rightarrow$ `picked_up` $\rightarrow$ `out_for_delivery` $\rightarrow$ `delivered`), rejecting invalid status jumps with HTTP 422.
+- **Automatic Stock Release on Failure**: Releasing reserved stock back to the physical pool upon cancellation, store rejection, or payment failure.
+- **Provider-Independent Payment Adapters**: Polymorphic architecture supporting `cod` (Cash on Delivery), `manual_upi` (12-digit Indian UPI UTR verification), and `simulator` (instant authorization, card decline, refunds, and HMAC-SHA256 signed webhooks).
+- **Comprehensive Documentation**: Complete specifications available in [`docs/ORDER_AND_PAYMENT_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/ORDER_AND_PAYMENT_MANAGEMENT.md).
 
 ---
 
