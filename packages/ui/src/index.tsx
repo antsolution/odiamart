@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 // ==========================================
 // BUTTON (shadcn-compatible styling)
@@ -181,7 +181,162 @@ export const Alert: React.FC<{
 };
 
 // ==========================================
-// NAVBAR (Unified App Shell Navigation)
+// UNAUTHORIZED ACCESS SCREEN (403 FORBIDDEN)
+// ==========================================
+export const UnauthorizedScreen: React.FC<{
+  requiredRole?: string;
+  userRole?: string;
+  onBackToSafety?: () => void;
+  onSwitchAccount?: () => void;
+}> = ({ requiredRole, userRole, onBackToSafety, onSwitchAccount }) => {
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <Card className="max-w-md w-full text-center shadow-xl border-t-4 border-t-red-600 p-8">
+        <div className="w-16 h-16 bg-red-100 rounded-full mx-auto flex items-center justify-center text-red-600 text-2xl font-bold mb-4">
+          🛡️
+        </div>
+        <h2 className="text-2xl font-black text-[#252B29]">403 Access Denied</h2>
+        <p className="text-sm text-gray-600 mt-2">
+          Your current account does not have sufficient role permissions to access this portal.
+        </p>
+
+        <div className="bg-gray-50 p-3 rounded-lg my-4 text-xs font-mono space-y-1 text-left border">
+          <div>Your Active Role: <span className="font-bold text-red-600">{userRole || 'customer'}</span></div>
+          {requiredRole && <div>Required Role: <span className="font-bold text-[#14533D]">{requiredRole}</span></div>}
+        </div>
+
+        <div className="flex flex-col gap-2 pt-2">
+          {onBackToSafety && (
+            <Button variant="primary" onClick={onBackToSafety}>
+              Return to Authorized Dashboard
+            </Button>
+          )}
+          {onSwitchAccount && (
+            <Button variant="outline" onClick={onSwitchAccount}>
+              Sign In with Another Account
+            </Button>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ==========================================
+// OTP VERIFICATION CARD
+// ==========================================
+export const OtpVerificationCard: React.FC<{
+  phone: string;
+  onVerify: (otp: string) => Promise<void>;
+  onResend: () => Promise<void>;
+  onCancel?: () => void;
+  devOtp?: string | null;
+}> = ({ phone, onVerify, onResend, onCancel, devOtp }) => {
+  const [otp, setOtp] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(60);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown > 0) {
+      const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [cooldown]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (otp.length !== 6) {
+      setError('Please enter all 6 digits of the OTP.');
+      return;
+    }
+    setError(null);
+    setIsLoading(true);
+    try {
+      await onVerify(otp);
+    } catch (err: any) {
+      setError(err.message || 'OTP verification failed.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0) return;
+    setIsLoading(true);
+    try {
+      await onResend();
+      setCooldown(60);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message || 'Failed to resend OTP.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <Card className="max-w-md w-full shadow-xl">
+      <div className="text-center mb-6">
+        <div className="w-12 h-12 bg-[#55B86A]/20 text-[#14533D] rounded-2xl mx-auto flex items-center justify-center text-xl font-bold mb-2">
+          📱
+        </div>
+        <h3 className="text-xl font-bold text-[#252B29]">Verify Mobile OTP</h3>
+        <p className="text-xs text-gray-500 mt-1">
+          A 6-digit code has been dispatched to <strong className="text-gray-800">{phone}</strong>
+        </p>
+
+        {devOtp && (
+          <div className="mt-2 bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs px-3 py-1.5 rounded-lg inline-block font-mono">
+            ⚡ Dev Mode OTP: <strong>{devOtp}</strong>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <input
+            type="text"
+            maxLength={6}
+            placeholder="• • • • • •"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, ''))}
+            className="w-full text-center text-2xl font-mono tracking-[0.5em] py-3 bg-gray-50 border-2 border-gray-300 focus:border-[#14533D] rounded-xl focus:outline-none"
+            autoFocus
+          />
+          {error && <p className="text-xs text-red-600 mt-2 text-center">{error}</p>}
+        </div>
+
+        <Button type="submit" variant="primary" className="w-full py-2.5" isLoading={isLoading} disabled={otp.length !== 6}>
+          Verify & Continue
+        </Button>
+
+        <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
+          <span>Didn't receive code?</span>
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={cooldown > 0 || isLoading}
+            className={`font-semibold transition ${
+              cooldown > 0 ? 'text-gray-400 cursor-not-allowed' : 'text-[#14533D] hover:underline'
+            }`}
+          >
+            {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
+          </button>
+        </div>
+
+        {onCancel && (
+          <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onCancel}>
+            Use a different phone number
+          </Button>
+        )}
+      </form>
+    </Card>
+  );
+};
+
+// ==========================================
+// ROLE-AWARE NAVBAR
 // ==========================================
 export const Navbar: React.FC<{
   appName: string;
@@ -189,7 +344,8 @@ export const Navbar: React.FC<{
   locale?: 'en' | 'or';
   onLanguageToggle?: () => void;
   onLogout?: () => void;
-}> = ({ appName, user, locale = 'en', onLanguageToggle, onLogout }) => {
+  onOpenProfile?: () => void;
+}> = ({ appName, user, locale = 'en', onLanguageToggle, onLogout, onOpenProfile }) => {
   return (
     <header className="bg-[#14533D] text-white shadow-md sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -217,9 +373,9 @@ export const Navbar: React.FC<{
 
           {user && (
             <div className="flex items-center gap-3 border-l border-white/20 pl-4">
-              <div className="text-right">
-                <div className="font-medium text-xs leading-none">{user.name}</div>
-                <div className="text-[10px] text-gray-300 capitalize">{user.role.replace('_', ' ')}</div>
+              <div className="text-right cursor-pointer" onClick={onOpenProfile}>
+                <div className="font-medium text-xs leading-none hover:underline">{user.name}</div>
+                <div className="text-[10px] text-gray-300 capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
               </div>
               {onLogout && (
                 <button

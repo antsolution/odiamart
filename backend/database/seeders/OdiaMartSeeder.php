@@ -4,18 +4,26 @@ namespace Database\Seeders;
 
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Role;
 use App\Models\StoreUser;
 use App\Models\Supermarket;
 use App\Models\User;
+use App\Models\UserAddress;
+use App\Models\UserRole;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class OdiaMartSeeder extends Seeder
 {
     public function run(): void
     {
-        // 1. Super Admin
+        // 1. Seed RBAC Roles & Permissions first
+        $this->call(RbacSeeder::class);
+
+        // Helper to find or create role
+        $getRoleId = fn (string $name) => Role::where('name', $name)->firstOrFail()->id;
+
+        // 2. Platform Users
         $superAdmin = User::updateOrCreate(
             ['email' => 'admin@odiamart.com'],
             [
@@ -26,10 +34,57 @@ class OdiaMartSeeder extends Seeder
                 'is_active' => true,
                 'preferred_language' => 'en',
                 'email_verified_at' => now(),
+                'phone_verified_at' => now(),
             ]
         );
+        UserRole::firstOrCreate(['user_id' => $superAdmin->id, 'role_id' => $getRoleId('super_admin')]);
 
-        // 2. Verified Supermarket: Utkal Fresh Mart
+        $opsAdmin = User::updateOrCreate(
+            ['email' => 'ops@odiamart.com'],
+            [
+                'name' => 'Amitabh Mohanty (Operations)',
+                'phone' => '+919876543211',
+                'password' => Hash::make('Password@123'),
+                'role' => 'operations_admin',
+                'is_active' => true,
+                'preferred_language' => 'en',
+                'email_verified_at' => now(),
+                'phone_verified_at' => now(),
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $opsAdmin->id, 'role_id' => $getRoleId('operations_admin')]);
+
+        $financeAdmin = User::updateOrCreate(
+            ['email' => 'finance@odiamart.com'],
+            [
+                'name' => 'Pooja Priyadarshini (Finance)',
+                'phone' => '+919876543212',
+                'password' => Hash::make('Password@123'),
+                'role' => 'finance_admin',
+                'is_active' => true,
+                'preferred_language' => 'en',
+                'email_verified_at' => now(),
+                'phone_verified_at' => now(),
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $financeAdmin->id, 'role_id' => $getRoleId('finance_admin')]);
+
+        $supportAgent = User::updateOrCreate(
+            ['email' => 'support@odiamart.com'],
+            [
+                'name' => 'Soumya Ranjan (Support)',
+                'phone' => '+919876543213',
+                'password' => Hash::make('Password@123'),
+                'role' => 'support_agent',
+                'is_active' => true,
+                'preferred_language' => 'or',
+                'email_verified_at' => now(),
+                'phone_verified_at' => now(),
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $supportAgent->id, 'role_id' => $getRoleId('support_agent')]);
+
+        // 3. Supermarkets
         $utkal = Supermarket::updateOrCreate(
             ['slug' => 'utkal-fresh-mart'],
             [
@@ -49,8 +104,7 @@ class OdiaMartSeeder extends Seeder
             ]
         );
 
-        // Utkal Branches
-        $utkalSaheedNagar = Branch::updateOrCreate(
+        $saheedNagar = Branch::updateOrCreate(
             ['branch_code' => 'UFM-BBSR-01'],
             [
                 'supermarket_id' => $utkal->id,
@@ -68,93 +122,10 @@ class OdiaMartSeeder extends Seeder
                 'contact_phone' => '+916742589013',
                 'is_active' => true,
                 'is_accepting_orders' => true,
-                'operating_hours' => [
-                    'monday' => ['open' => '07:00', 'close' => '22:30'],
-                    'tuesday' => ['open' => '07:00', 'close' => '22:30'],
-                    'wednesday' => ['open' => '07:00', 'close' => '22:30'],
-                    'thursday' => ['open' => '07:00', 'close' => '22:30'],
-                    'friday' => ['open' => '07:00', 'close' => '22:30'],
-                    'saturday' => ['open' => '07:00', 'close' => '23:00'],
-                    'sunday' => ['open' => '07:00', 'close' => '23:00'],
-                ]
             ]
         );
 
-        $utkalPatia = Branch::updateOrCreate(
-            ['branch_code' => 'UFM-BBSR-02'],
-            [
-                'supermarket_id' => $utkal->id,
-                'name' => 'Patia Infocity Branch',
-                'slug' => 'patia-infocity',
-                'address_line1' => 'DLF Cybercity Square, Chandaka Industrial Estate',
-                'address_line2' => 'KIIT Road',
-                'city' => 'Bhubaneswar',
-                'district' => 'Khordha',
-                'state' => 'Odisha',
-                'pincode' => '751024',
-                'latitude' => 20.3541000,
-                'longitude' => 85.8164000,
-                'delivery_radius_km' => 8.0,
-                'contact_phone' => '+916742589014',
-                'is_active' => true,
-                'is_accepting_orders' => true,
-                'operating_hours' => [
-                    'all_days' => ['open' => '07:00', 'close' => '23:00'],
-                ]
-            ]
-        );
-
-        // Store Owner: Utkal Fresh Mart
-        $utkalOwner = User::updateOrCreate(
-            ['email' => 'owner.utkal@odiamart.com'],
-            [
-                'name' => 'Pradeep Pattanaik',
-                'phone' => '+919437012345',
-                'password' => Hash::make('Password@123'),
-                'role' => 'store_owner',
-                'is_active' => true,
-                'preferred_language' => 'en',
-            ]
-        );
-
-        StoreUser::updateOrCreate(
-            [
-                'user_id' => $utkalOwner->id,
-                'supermarket_id' => $utkal->id,
-                'branch_id' => null,
-            ],
-            [
-                'store_role' => 'owner',
-                'is_primary' => true,
-            ]
-        );
-
-        // POS Cashier for Saheed Nagar Branch
-        $utkalCashier = User::updateOrCreate(
-            ['email' => 'cashier.utkal@odiamart.com'],
-            [
-                'name' => 'Rakesh Mohanty',
-                'phone' => '+919437098765',
-                'password' => Hash::make('Password@123'),
-                'role' => 'pos_cashier',
-                'is_active' => true,
-                'preferred_language' => 'or',
-            ]
-        );
-
-        StoreUser::updateOrCreate(
-            [
-                'user_id' => $utkalCashier->id,
-                'supermarket_id' => $utkal->id,
-                'branch_id' => $utkalSaheedNagar->id,
-            ],
-            [
-                'store_role' => 'pos_cashier',
-                'is_primary' => true,
-            ]
-        );
-
-        // 3. Pending Verification Supermarket: Kalinga Mega Bazaar
+        // Pending Verification Supermarket: Kalinga Mega Bazaar
         $kalinga = Supermarket::updateOrCreate(
             ['slug' => 'kalinga-mega-bazaar'],
             [
@@ -191,45 +162,104 @@ class OdiaMartSeeder extends Seeder
             ]
         );
 
-        $kalingaOwner = User::updateOrCreate(
-            ['email' => 'owner.kalinga@odiamart.com'],
+        // Store Roles for Utkal Fresh Mart
+        $utkalOwner = User::updateOrCreate(
+            ['email' => 'owner.utkal@odiamart.com'],
             [
-                'name' => 'Suresh Sahoo',
-                'phone' => '+919438112233',
+                'name' => 'Pradeep Pattanaik (Owner)',
+                'phone' => '+919437012345',
                 'password' => Hash::make('Password@123'),
                 'role' => 'store_owner',
+                'is_active' => true,
+                'preferred_language' => 'en',
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $utkalOwner->id, 'role_id' => $getRoleId('store_owner'), 'supermarket_id' => $utkal->id]);
+        StoreUser::updateOrCreate(['user_id' => $utkalOwner->id, 'supermarket_id' => $utkal->id], ['store_role' => 'owner', 'is_primary' => true]);
+
+        $utkalManager = User::updateOrCreate(
+            ['email' => 'manager.utkal@odiamart.com'],
+            [
+                'name' => 'Deepak Das (Branch Manager)',
+                'phone' => '+919437012346',
+                'password' => Hash::make('Password@123'),
+                'role' => 'store_manager',
+                'is_active' => true,
+                'preferred_language' => 'en',
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $utkalManager->id, 'role_id' => $getRoleId('store_manager'), 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id]);
+
+        $utkalCashier = User::updateOrCreate(
+            ['email' => 'cashier.utkal@odiamart.com'],
+            [
+                'name' => 'Rakesh Mohanty (POS Cashier)',
+                'phone' => '+919437098765',
+                'password' => Hash::make('Password@123'),
+                'role' => 'cashier',
                 'is_active' => true,
                 'preferred_language' => 'or',
             ]
         );
+        UserRole::firstOrCreate(['user_id' => $utkalCashier->id, 'role_id' => $getRoleId('cashier'), 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id]);
+        StoreUser::updateOrCreate(['user_id' => $utkalCashier->id, 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id], ['store_role' => 'pos_cashier', 'is_primary' => true]);
 
-        StoreUser::updateOrCreate(
+        $utkalInventory = User::updateOrCreate(
+            ['email' => 'inventory.utkal@odiamart.com'],
             [
-                'user_id' => $kalingaOwner->id,
-                'supermarket_id' => $kalinga->id,
-                'branch_id' => null,
-            ],
-            [
-                'store_role' => 'owner',
-                'is_primary' => true,
+                'name' => 'Santosh Behera (Inventory)',
+                'phone' => '+919437012347',
+                'password' => Hash::make('Password@123'),
+                'role' => 'inventory_manager',
+                'is_active' => true,
+                'preferred_language' => 'or',
             ]
         );
+        UserRole::firstOrCreate(['user_id' => $utkalInventory->id, 'role_id' => $getRoleId('inventory_manager'), 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id]);
 
-        // 4. Delivery Partner
-        User::updateOrCreate(
+        $utkalPicker = User::updateOrCreate(
+            ['email' => 'picker.utkal@odiamart.com'],
+            [
+                'name' => 'Manoranjan Rout (Order Picker)',
+                'phone' => '+919437012348',
+                'password' => Hash::make('Password@123'),
+                'role' => 'order_picker',
+                'is_active' => true,
+                'preferred_language' => 'or',
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $utkalPicker->id, 'role_id' => $getRoleId('order_picker'), 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id]);
+
+        $utkalDispatch = User::updateOrCreate(
+            ['email' => 'dispatch.utkal@odiamart.com'],
+            [
+                'name' => 'Ashok Tripathy (Dispatch Manager)',
+                'phone' => '+919437012349',
+                'password' => Hash::make('Password@123'),
+                'role' => 'delivery_manager',
+                'is_active' => true,
+                'preferred_language' => 'en',
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $utkalDispatch->id, 'role_id' => $getRoleId('delivery_manager'), 'supermarket_id' => $utkal->id, 'branch_id' => $saheedNagar->id]);
+
+        // 4. External: Delivery Partner
+        $delivery = User::updateOrCreate(
             ['email' => 'delivery@odiamart.com'],
             [
-                'name' => 'Bikash Jena',
+                'name' => 'Bikash Jena (Rider)',
                 'phone' => '+917008123456',
                 'password' => Hash::make('Password@123'),
                 'role' => 'delivery_partner',
                 'is_active' => true,
                 'preferred_language' => 'or',
+                'phone_verified_at' => now(),
             ]
         );
+        UserRole::firstOrCreate(['user_id' => $delivery->id, 'role_id' => $getRoleId('delivery_partner')]);
 
-        // 5. Customer
-        User::updateOrCreate(
+        // 5. External: Customer
+        $customer = User::updateOrCreate(
             ['email' => 'customer@odiamart.com'],
             [
                 'name' => 'Subhashree Mohapatra',
@@ -238,9 +268,47 @@ class OdiaMartSeeder extends Seeder
                 'role' => 'customer',
                 'is_active' => true,
                 'preferred_language' => 'en',
+                'phone_verified_at' => now(),
+            ]
+        );
+        UserRole::firstOrCreate(['user_id' => $customer->id, 'role_id' => $getRoleId('customer')]);
+
+        // Customer Saved Addresses in Bhubaneswar
+        UserAddress::updateOrCreate(
+            ['user_id' => $customer->id, 'address_line1' => 'Plot 52/B, Saheed Nagar'],
+            [
+                'recipient_name' => 'Subhashree Mohapatra',
+                'recipient_phone' => '+918249001122',
+                'address_line2' => 'Near Maharishi College Ground',
+                'landmark' => 'Behind SBI Saheed Nagar Branch',
+                'city' => 'Bhubaneswar',
+                'district' => 'Khordha',
+                'state' => 'Odisha',
+                'pincode' => '751007',
+                'latitude' => 20.2915,
+                'longitude' => 85.8450,
+                'type' => 'home',
+                'is_default' => true,
             ]
         );
 
-        AuditLog::record('system.seeded', null, null, ['status' => 'complete']);
+        UserAddress::updateOrCreate(
+            ['user_id' => $customer->id, 'address_line1' => 'Infocity Tower-A, DLF Cybercity'],
+            [
+                'recipient_name' => 'Subhashree Mohapatra',
+                'recipient_phone' => '+918249001122',
+                'address_line2' => '3rd Floor, Software Tech Park',
+                'city' => 'Bhubaneswar',
+                'district' => 'Khordha',
+                'state' => 'Odisha',
+                'pincode' => '751024',
+                'latitude' => 20.3540,
+                'longitude' => 85.8160,
+                'type' => 'work',
+                'is_default' => false,
+            ]
+        );
+
+        AuditLog::record('system.seeded_rbac', null, null, ['status' => 'complete', 'roles_count' => 12]);
     }
 }

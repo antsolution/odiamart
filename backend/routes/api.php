@@ -55,15 +55,25 @@ Route::prefix('v1')->group(function () {
         ], $allHealthy ? 200 : 503);
     });
 
-    // Public Authentication
+    // Authentication Routes
     Route::prefix('auth')->group(function () {
+        // Public Endpoints
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/otp/request', [AuthController::class, 'requestOtp']);
+        Route::post('/otp/verify', [AuthController::class, 'verifyOtp']);
 
-        // Authenticated Auth Endpoints
+        // Authenticated Endpoints
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);
+            Route::put('/profile', [AuthController::class, 'updateProfile']);
+            Route::put('/password', [AuthController::class, 'updatePassword']);
             Route::post('/logout', [AuthController::class, 'logout']);
+
+            // Address Book
+            Route::get('/addresses', [AuthController::class, 'getAddresses']);
+            Route::post('/addresses', [AuthController::class, 'storeAddress']);
+            Route::delete('/addresses/{id}', [AuthController::class, 'deleteAddress']);
         });
     });
 
@@ -73,23 +83,38 @@ Route::prefix('v1')->group(function () {
         Route::get('/stores/{slug}', [PublicStoreController::class, 'show']);
     });
 
-    // Protected Store Staff Endpoints (Strict isolation with store.access middleware)
+    // Protected Store Staff Endpoints (Strict isolation with store.access & permission middleware)
     Route::prefix('store')
         ->middleware(['auth:sanctum', 'store.access'])
         ->group(function () {
-            Route::get('/profile', [StoreDashboardController::class, 'profile']);
-            Route::patch('/branches/{branchId}', [StoreDashboardController::class, 'updateBranch']);
+            Route::get('/profile', [StoreDashboardController::class, 'profile'])
+                ->middleware('permission:store.profile.view');
+            Route::patch('/branches/{branchId}', [StoreDashboardController::class, 'updateBranch'])
+                ->middleware('permission:store.branches.manage');
         });
 
     // Protected Marketplace Administration (SuperAdmin & AdminStaff)
     Route::prefix('admin')
-        ->middleware(['auth:sanctum', 'role:super_admin,admin_staff'])
+        ->middleware(['auth:sanctum', 'role:super_admin,operations_admin,finance_admin,support_agent'])
         ->group(function () {
-            Route::get('/supermarkets', [AdminSupermarketController::class, 'index']);
-            Route::post('/supermarkets', [AdminSupermarketController::class, 'store']);
-            Route::get('/supermarkets/{id}', [AdminSupermarketController::class, 'show']);
-            Route::post('/supermarkets/{id}/verify', [AdminSupermarketController::class, 'verify']);
+            Route::get('/supermarkets', [AdminSupermarketController::class, 'index'])
+                ->middleware('permission:supermarkets.manage,supermarkets.verify');
+            Route::post('/supermarkets', [AdminSupermarketController::class, 'store'])
+                ->middleware('permission:supermarkets.create');
+            Route::get('/supermarkets/{id}', [AdminSupermarketController::class, 'show'])
+                ->middleware('permission:supermarkets.manage,supermarkets.verify');
+            Route::post('/supermarkets/{id}/verify', [AdminSupermarketController::class, 'verify'])
+                ->middleware('permission:supermarkets.verify');
 
+            // Finance Admin Commission route
+            Route::patch('/commissions/{supermarketId}', function (Request $request, string $supermarketId) {
+                $supermarket = \App\Models\Supermarket::where('uuid', $supermarketId)->orWhere('id', $supermarketId)->firstOrFail();
+                $validated = $request->validate(['commission_rate' => 'required|numeric|min:0|max:100']);
+                $supermarket->update($validated);
+                return response()->json(['success' => true, 'message' => 'Commission updated', 'data' => $supermarket]);
+            })->middleware('permission:commissions.manage');
+
+            // Audit Logs
             Route::get('/audit-logs', function (Request $request) {
                 $logs = AuditLog::with('user')
                     ->orderBy('created_at', 'desc')
@@ -99,6 +124,6 @@ Route::prefix('v1')->group(function () {
                     'success' => true,
                     'data' => $logs
                 ]);
-            });
+            })->middleware('permission:audit_logs.view');
         });
 });

@@ -21,13 +21,25 @@ return new class extends Migration
             $table->timestamp('phone_verified_at')->nullable();
             $table->string('password');
             $table->enum('role', [
+                // Platform
                 'super_admin',
-                'admin_staff',
+                'operations_admin',
+                'finance_admin',
+                'support_agent',
+                // Store
                 'store_owner',
+                'store_manager',
+                'cashier',
+                'inventory_manager',
+                'order_picker',
+                'delivery_manager',
+                // External
+                'delivery_partner',
+                'customer',
+                // Legacy/compatibility aliases
+                'admin_staff',
                 'store_staff',
                 'pos_cashier',
-                'delivery_partner',
-                'customer'
             ])->default('customer');
             $table->boolean('is_active')->default(true);
             $table->string('preferred_language', 5)->default('en');

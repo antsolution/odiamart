@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar, Card, Button, Badge } from '@odiamart/ui';
+import { Navbar, Card, Button, Badge, UnauthorizedScreen } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import type { User } from '@odiamart/types';
 
@@ -145,6 +145,19 @@ export default function DeliveryApp() {
           </Card>
         </div>
       </div>
+    );
+  }
+
+  // Check Delivery Partner Role Authorization
+  const isDeliveryAuthorized = ['super_admin', 'delivery_partner'].includes(user.role);
+  if (!isDeliveryAuthorized) {
+    return (
+      <UnauthorizedScreen
+        userRole={user.role}
+        requiredRole="delivery_partner"
+        onBackToSafety={handleLogout}
+        onSwitchAccount={handleLogout}
+      />
     );
   }
 

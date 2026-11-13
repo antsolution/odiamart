@@ -1,8 +1,10 @@
 import type {
   ApiResponse,
   AuthResponseData,
+  OtpRequestResult,
   Supermarket,
   User,
+  UserAddress,
   VerificationStatus
 } from '@odiamart/types';
 
@@ -24,10 +26,6 @@ export class OdiaMartApiClient {
       this.token = localStorage.getItem('odiamart_token');
       this.storeId = localStorage.getItem('odiamart_store_id');
     }
-  }
-
-  getHealth() {
-    return this.request<any>('/health');
   }
 
   setToken(token: string | null) {
@@ -54,6 +52,10 @@ export class OdiaMartApiClient {
         localStorage.removeItem('odiamart_store_id');
       }
     }
+  }
+
+  getHealth() {
+    return this.request<any>('/health');
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -97,13 +99,50 @@ export class OdiaMartApiClient {
         body: JSON.stringify(credentials),
       }),
 
-    register: (userData: any) =>
+    requestOtp: (phone: string, purpose: 'login' | 'register' | 'password_reset' | 'delivery_handover' = 'login') =>
+      this.request<ApiResponse<OtpRequestResult>>('/auth/otp/request', {
+        method: 'POST',
+        body: JSON.stringify({ phone, purpose }),
+      }),
+
+    verifyOtp: (phone: string, otp: string, purpose: 'login' | 'register' = 'login', deviceName?: string) =>
+      this.request<ApiResponse<AuthResponseData>>('/auth/otp/verify', {
+        method: 'POST',
+        body: JSON.stringify({ phone, otp, purpose, device_name: deviceName }),
+      }),
+
+    register: (userData: { name: string; email: string; phone: string; password: string; password_confirmation: string; preferred_language?: string }) =>
       this.request<ApiResponse<AuthResponseData>>('/auth/register', {
         method: 'POST',
         body: JSON.stringify(userData),
       }),
 
-    me: () => this.request<ApiResponse<{ user: User; store_context?: any }>>('/auth/me'),
+    me: () => this.request<ApiResponse<AuthResponseData>>('/auth/me'),
+
+    updateProfile: (profile: { name?: string; preferred_language?: string; email?: string }) =>
+      this.request<ApiResponse<User>>('/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify(profile),
+      }),
+
+    updatePassword: (passwords: { current_password: string; password: string; password_confirmation: string }) =>
+      this.request<ApiResponse<{ success: boolean; message: string }>>('/auth/password', {
+        method: 'PUT',
+        body: JSON.stringify(passwords),
+      }),
+
+    getAddresses: () => this.request<ApiResponse<UserAddress[]>>('/auth/addresses'),
+
+    addAddress: (address: Partial<UserAddress>) =>
+      this.request<ApiResponse<UserAddress>>('/auth/addresses', {
+        method: 'POST',
+        body: JSON.stringify(address),
+      }),
+
+    deleteAddress: (id: string | number) =>
+      this.request<ApiResponse<{ success: boolean }>>(`/auth/addresses/${id}`, {
+        method: 'DELETE',
+      }),
 
     logout: () =>
       this.request<ApiResponse<{ success: boolean }>>('/auth/logout', {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Dexie, { type EntityTable } from 'dexie';
-import { Navbar, Card, Button } from '@odiamart/ui';
+import { Navbar, Card, Button, UnauthorizedScreen } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import type { User } from '@odiamart/types';
 
@@ -215,6 +215,19 @@ export default function POSApp() {
           </Card>
         </div>
       </div>
+    );
+  }
+
+  // Check POS Role Authorization
+  const isPosAuthorized = ['super_admin', 'store_owner', 'store_manager', 'cashier', 'pos_cashier'].includes(user.role);
+  if (!isPosAuthorized) {
+    return (
+      <UnauthorizedScreen
+        userRole={user.role}
+        requiredRole="cashier, store_manager, or store_owner"
+        onBackToSafety={handleLogout}
+        onSwitchAccount={handleLogout}
+      />
     );
   }
 

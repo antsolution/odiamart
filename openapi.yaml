@@ -1,21 +1,23 @@
 openapi: 3.1.0
 info:
   title: OdiaMart Central Marketplace API
-  description: Central REST API for OdiaMart Multi-Supermarket Grocery Marketplace with Quick Delivery.
-  version: 1.0.0
+  description: Central REST API for OdiaMart Multi-Supermarket Grocery Marketplace with Centralized Authentication & RBAC.
+  version: 2.0.0
 servers:
   - url: http://localhost:8000/api/v1
     description: Local Development Server
 paths:
   /health:
     get:
-      summary: API Health Check
+      summary: API & Service Health Check (Database, Cache, Memory)
       responses:
         '200':
-          description: Service is healthy
+          description: All core services healthy
+        '503':
+          description: Service degraded
   /auth/login:
     post:
-      summary: User Authentication
+      summary: User Authentication via Password
       requestBody:
         required: true
         content:
@@ -24,15 +26,46 @@ paths:
               type: object
               required: [email, password]
               properties:
-                email:
-                  type: string
-                password:
-                  type: string
-                device_name:
-                  type: string
+                email: { type: string }
+                password: { type: string }
+                device_name: { type: string }
       responses:
         '200':
-          description: Login successful with Sanctum token
+          description: Login successful with Sanctum token, roles & permissions
+  /auth/otp/request:
+    post:
+      summary: Request One-Time Password via SMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: "+919437012345" }
+                purpose: { type: string, enum: [login, register, password_reset, delivery_handover], default: login }
+      responses:
+        '200':
+          description: OTP dispatched (dev_otp returned in local/testing environment)
+  /auth/otp/verify:
+    post:
+      summary: Verify OTP & Authenticate/Auto-provision Customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, otp]
+              properties:
+                phone: { type: string }
+                otp: { type: string, minLength: 6, maxLength: 6 }
+                purpose: { type: string, enum: [login, register, password_reset, delivery_handover] }
+                device_name: { type: string }
+      responses:
+        '200':
+          description: OTP verified and token issued
   /auth/register:
     post:
       summary: Customer Registration
@@ -47,23 +80,106 @@ paths:
                 name: { type: string }
                 email: { type: string, format: email }
                 phone: { type: string }
-                password: { type: string }
+                password: { type: string, minLength: 8 }
                 password_confirmation: { type: string }
                 preferred_language: { type: string, enum: [en, or] }
       responses:
         '201':
-          description: Registration successful
+          description: Customer registration successful
   /auth/me:
     get:
-      summary: Current Authenticated User Profile
+      summary: Current Authenticated User Profile, Roles & Permissions
       security:
         - BearerAuth: []
       responses:
         '200':
-          description: Authenticated user details
+          description: Authenticated user details, roles, permissions & store context
+  /auth/profile:
+    put:
+      summary: Update Authenticated User Profile
+      security:
+        - BearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                preferred_language: { type: string, enum: [en, or] }
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: Profile updated
+  /auth/password:
+    put:
+      summary: Update Staff / User Password
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+      responses:
+        '200':
+          description: Password updated
+  /auth/addresses:
+    get:
+      summary: List Saved Delivery Addresses
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of user addresses
+    post:
+      summary: Add New Delivery Address
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_name, recipient_phone, address_line1, pincode]
+              properties:
+                type: { type: string, enum: [home, work, other] }
+                recipient_name: { type: string }
+                recipient_phone: { type: string }
+                address_line1: { type: string }
+                address_line2: { type: string }
+                landmark: { type: string }
+                city: { type: string, default: "Bhubaneswar" }
+                district: { type: string, default: "Khordha" }
+                state: { type: string, default: "Odisha" }
+                pincode: { type: string, minLength: 6, maxLength: 6 }
+                is_default: { type: boolean }
+      responses:
+        '201':
+          description: Address created
+  /auth/addresses/{id}:
+    delete:
+      summary: Delete Saved Delivery Address
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Address deleted
   /auth/logout:
     post:
-      summary: Revoke Token
+      summary: Revoke Token & End Session
       security:
         - BearerAuth: []
       responses:
@@ -98,7 +214,7 @@ paths:
           description: Supermarket details
   /admin/supermarkets:
     get:
-      summary: List All Supermarkets for Admin
+      summary: List All Supermarkets for Operations Admin
       security:
         - BearerAuth: []
       parameters:
@@ -113,7 +229,7 @@ paths:
           description: Paginated supermarket list
   /admin/supermarkets/{id}/verify:
     post:
-      summary: Verify or Reject Supermarket
+      summary: Verify or Reject Supermarket Application
       security:
         - BearerAuth: []
       parameters:
@@ -135,6 +251,28 @@ paths:
       responses:
         '200':
           description: Verification status updated
+  /admin/commissions/{supermarketId}:
+    patch:
+      summary: Manage Platform Commission (Finance Admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: supermarketId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commission_rate]
+              properties:
+                commission_rate: { type: number, minimum: 0, maximum: 100 }
+      responses:
+        '200':
+          description: Commission updated
   /store/profile:
     get:
       summary: Get Supermarket Owner Profile & Branch Context

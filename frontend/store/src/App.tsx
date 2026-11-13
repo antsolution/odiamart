@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar, Card, Button, Badge } from '@odiamart/ui';
+import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import type { Supermarket, Branch, User } from '@odiamart/types';
 
@@ -10,7 +10,6 @@ export default function StoreApp() {
   const [loading, setLoading] = useState(false);
   const [supermarket, setSupermarket] = useState<Supermarket | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [activeBranch, setActiveBranch] = useState<Branch | null>(null);
   const [toggleLoading, setToggleLoading] = useState<number | null>(null);
 
   useEffect(() => {
@@ -31,9 +30,6 @@ export default function StoreApp() {
       if (storeRes.success && storeRes.data.supermarket) {
         setSupermarket(storeRes.data.supermarket);
         setBranches(storeRes.data.supermarket.branches || []);
-        if (storeRes.data.supermarket.branches?.length > 0) {
-          setActiveBranch(storeRes.data.supermarket.branches[0]);
-        }
       }
     } catch {
       handleLogout();
@@ -46,7 +42,7 @@ export default function StoreApp() {
     try {
       const res = await apiClient.auth.login({ email, password });
       if (res.success) {
-        apiClient.setToken(res.data.token);
+        apiClient.setToken(res.data.token || null);
         setUser(res.data.user);
         if (res.data.store_context?.supermarket) {
           apiClient.setStoreId(res.data.store_context.supermarket.uuid);
@@ -89,7 +85,7 @@ export default function StoreApp() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-gray-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-gray-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
         <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
           <div className="w-14 h-14 bg-[#14533D] rounded-2xl mx-auto flex items-center justify-center text-white text-3xl font-black shadow-lg">
             ଓ
@@ -98,41 +94,18 @@ export default function StoreApp() {
             OdiaMart Store Portal
           </h2>
           <p className="mt-1 text-sm text-gray-600">
-            Supermarket Owner & Staff Dashboard
+            Supermarket Owner, Manager & Staff Portal
           </p>
         </div>
 
         <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
           <Card className="shadow-lg border-t-4 border-t-[#55B86A]">
             <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                  Store Owner Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-[#55B86A] focus:border-[#55B86A]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-[#55B86A] focus:border-[#55B86A]"
-                />
-              </div>
+              <Input label="Store Staff Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input label="Password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
 
               <Button type="submit" variant="secondary" className="w-full" isLoading={loading}>
-                Sign In to Supermarket Dashboard
+                Sign In to Supermarket Portal
               </Button>
 
               <div className="pt-2 text-center text-xs text-gray-500">
@@ -145,10 +118,23 @@ export default function StoreApp() {
     );
   }
 
+  // Check Store Staff Authorization
+  const allowedRoles = ['super_admin', 'store_owner', 'store_manager', 'cashier', 'inventory_manager', 'order_picker', 'delivery_manager'];
+  if (!allowedRoles.includes(user.role)) {
+    return (
+      <UnauthorizedScreen
+        userRole={user.role}
+        requiredRole="store_owner, store_manager, or staff"
+        onBackToSafety={handleLogout}
+        onSwitchAccount={handleLogout}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
       <Navbar
-        appName="Store Operations"
+        appName="Store Portal"
         user={user}
         onLogout={handleLogout}
       />
@@ -178,12 +164,8 @@ export default function StoreApp() {
 
         {/* Status Notice if not verified */}
         {supermarket?.verification_status !== 'verified' && (
-          <div className="mb-6 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-lg">
-            <div className="flex">
-              <div className="text-yellow-700 text-sm">
-                <strong>Supermarket Verification Pending:</strong> Your supermarket is currently in verification mode. Once verified by OdiaMart Admin, online customer orders will automatically be routed to your branches.
-              </div>
-            </div>
+          <div className="mb-6 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-lg text-yellow-700 text-sm">
+            <strong>Supermarket Verification Pending:</strong> Your supermarket is currently under verification. Once verified by OdiaMart Admin, online customer orders will automatically be routed to your branches.
           </div>
         )}
 
@@ -220,11 +202,9 @@ export default function StoreApp() {
                         isLoading={toggleLoading === branch.id}
                         onClick={() => handleToggleOrders(branch)}
                       >
-                        {branch.is_accepting_orders ? '🟢 Accepting Orders' : '🔴 Closed / Paused'}
+                        {branch.is_accepting_orders ? '🟢 Taking Orders' : '🔴 Closed / Paused'}
                       </Button>
-                      <span className="text-[11px] text-gray-400">
-                        Click to toggle instant ordering
-                      </span>
+                      <span className="text-[11px] text-gray-400">Toggle live ordering</span>
                     </div>
                   </div>
                 </Card>
@@ -232,7 +212,6 @@ export default function StoreApp() {
             </div>
           </div>
 
-          {/* Quick Metrics & Hours */}
           <div className="space-y-6">
             <h2 className="text-lg font-bold text-[#252B29]">Store Highlights</h2>
             <Card>
