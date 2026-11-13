@@ -1,0 +1,18 @@
+{
+  "name": "OdiaMart — 20-45 Mins Supermarket Grocery Delivery",
+  "short_name": "OdiaMart",
+  "description": "Odisha's premier multi-supermarket grocery shopping and quick delivery app",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14533D",
+  "theme_color": "#14533D",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2314533D'/><text x='50' y='65' font-size='50' font-family='sans-serif' font-weight='900' fill='%23F4A340' text-anchor='middle'>OM</text></svg>",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

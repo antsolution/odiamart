@@ -226,4 +226,19 @@ class User extends Authenticatable
             ->withPivot('branch_id', 'store_role', 'is_primary', 'is_active')
             ->withTimestamps();
     }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'customer_id');
+    }
+
+    public function favourites(): HasMany
+    {
+        return $this->hasMany(CustomerFavourite::class, 'user_id');
+    }
+
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(CustomerSupportTicket::class, 'user_id');
+    }
 }

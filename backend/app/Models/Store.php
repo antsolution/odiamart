@@ -137,6 +137,11 @@ class Store extends Model
         return $this->hasMany(PosSale::class, 'store_id');
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'store_id');
+    }
+
     // ==========================================
     // SCOPES & HELPERS
     // ==========================================

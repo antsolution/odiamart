@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductControlle
 use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Customer\CustomerMarketplaceController;
 use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
@@ -365,4 +366,31 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/daily', [PosController::class, 'getDailyReport'])
                 ->middleware('permission:pos.shifts.manage');
         });
+
+    // ==========================================
+    // Phase 7: Customer Marketplace Endpoints
+    // ==========================================
+    Route::prefix('customer')->group(function () {
+        // Public Store Discovery, Store-specific Products & Quotes
+        Route::get('/stores', [CustomerMarketplaceController::class, 'getStores']);
+        Route::get('/stores/{slug}', [CustomerMarketplaceController::class, 'getStoreDetails']);
+        Route::get('/stores/{slug}/products', [CustomerMarketplaceController::class, 'getStoreProducts']);
+        Route::get('/coupons', [CustomerMarketplaceController::class, 'getCoupons']);
+        Route::post('/cart/quote', [CustomerMarketplaceController::class, 'getCheckoutQuote']);
+
+        // Authenticated Customer Operations
+        Route::middleware(['auth:sanctum'])->group(function () {
+            // Orders & Tracking
+            Route::post('/orders', [CustomerMarketplaceController::class, 'placeOrder']);
+            Route::get('/orders', [CustomerMarketplaceController::class, 'getOrders']);
+            Route::get('/orders/{orderNumber}', [CustomerMarketplaceController::class, 'getOrderTracking']);
+            Route::post('/orders/{orderNumber}/cancel', [CustomerMarketplaceController::class, 'cancelOrder']);
+            Route::post('/orders/{orderNumber}/reorder', [CustomerMarketplaceController::class, 'reorder']);
+
+            // Favourites & Support
+            Route::get('/favourites', [CustomerMarketplaceController::class, 'getFavourites']);
+            Route::post('/favourites/toggle', [CustomerMarketplaceController::class, 'toggleFavourite']);
+            Route::post('/support/tickets', [CustomerMarketplaceController::class, 'createSupportTicket']);
+        });
+    });
 });

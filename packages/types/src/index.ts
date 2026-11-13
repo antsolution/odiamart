@@ -927,4 +927,183 @@ export interface PosDailyReport {
   };
 }
 
+// ==========================================
+// PHASE 7: CUSTOMER MARKETPLACE TYPES
+// ==========================================
+
+export interface Coupon {
+  id: number;
+  code: string;
+  title: string;
+  title_or?: string | null;
+  description?: string | null;
+  discount_type: 'fixed' | 'percentage';
+  discount_value: number;
+  min_order_amount: number;
+  max_discount_amount?: number | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  usage_limit?: number | null;
+  used_count: number;
+  is_active: boolean;
+}
+
+export type OrderStatus =
+  | 'placed'
+  | 'confirmed'
+  | 'preparing'
+  | 'ready_for_pickup'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled';
+
+export interface OrderStatusLog {
+  id: number;
+  order_id: number;
+  status: OrderStatus;
+  notes?: string | null;
+  created_by?: number | null;
+  created_at: string;
+}
+
+export interface OrderItem {
+  id: number;
+  order_id: number;
+  store_product_id: number;
+  product_id: number;
+  product_name: string;
+  product_name_or?: string | null;
+  unit: string;
+  unit_price: number;
+  quantity: number;
+  tax_rate: number;
+  tax_amount: number;
+  total_amount: number;
+  store_product?: StoreProduct;
+}
+
+export interface Order {
+  id: number;
+  uuid: string;
+  order_number: string;
+  customer_id: number;
+  store_id: number;
+  branch_id: number;
+  delivery_address_id?: number | null;
+  customer_name: string;
+  customer_phone: string;
+  delivery_address_snapshot: {
+    recipient_name: string;
+    recipient_phone: string;
+    address_line1: string;
+    address_line2?: string | null;
+    landmark?: string | null;
+    city: string;
+    district: string;
+    state: string;
+    pincode: string;
+  };
+  delivery_pincode: string;
+  status: OrderStatus;
+  payment_method: 'cash_on_delivery' | 'upi' | 'card';
+  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
+  payment_reference?: string | null;
+  subtotal: number;
+  delivery_fee: number;
+  packaging_fee: number;
+  tax_amount: number;
+  discount_amount: number;
+  coupon_code?: string | null;
+  tip_amount: number;
+  total_amount: number;
+  delivery_otp: string;
+  estimated_delivery_minutes: number;
+  special_instructions?: string | null;
+  cancellation_reason?: string | null;
+  placed_at: string;
+  confirmed_at?: string | null;
+  delivered_at?: string | null;
+  cancelled_at?: string | null;
+  items?: OrderItem[];
+  status_logs?: OrderStatusLog[];
+  store?: Store;
+  branch?: StoreBranch;
+}
+
+export interface CustomerCheckoutQuote {
+  store: {
+    id: number;
+    name: string;
+    slug: string;
+  };
+  branch: {
+    id: number;
+    name: string;
+    city: string;
+    estimated_delivery_minutes: number;
+  };
+  items: Array<{
+    store_product_id: number;
+    product_id: number;
+    name: string;
+    name_or?: string | null;
+    unit: string;
+    unit_price: number;
+    quantity: number;
+    tax_rate: number;
+    tax_amount: number;
+    total_amount: number;
+    is_available: boolean;
+  }>;
+  summary: {
+    item_count: number;
+    subtotal: number;
+    tax_amount: number;
+    delivery_fee: number;
+    packaging_fee: number;
+    discount_amount: number;
+    tip_amount: number;
+    total_amount: number;
+    coupon?: {
+      code: string;
+      title: string;
+      discount_amount: number;
+    } | null;
+    free_delivery_threshold: number;
+    free_delivery_remaining: number;
+    estimated_delivery_minutes: number;
+  };
+}
+
+export interface CustomerSupportTicket {
+  id: number;
+  ticket_number: string;
+  user_id: number;
+  order_id?: number | null;
+  subject: string;
+  category: string;
+  message: string;
+  status: 'open' | 'in_progress' | 'resolved';
+  resolution_notes?: string | null;
+  created_at: string;
+}
+
+export interface CustomerReorderResponse {
+  store_id: number;
+  store_name: string;
+  items: Array<{
+    store_product_id: number;
+    product_id: number;
+    name: string;
+    name_or?: string | null;
+    unit: string;
+    selling_price: number;
+    quantity: number;
+    is_available: boolean;
+  }>;
+  all_available: boolean;
+  unavailable_count: number;
+}
+
+
 

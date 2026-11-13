@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (64 tests, 399 assertions):
+# Run backend PHPUnit / Pest tests (77 tests, 450 assertions):
 cd backend
 php artisan test
 
@@ -195,6 +195,27 @@ pnpm build
 - **Server Confirmation Rule**: Sales are never marked as synced until verified by server HTTP response.
 - **Deficit & Conflict Policy**: Offline sales during inventory depletion are recorded with `$allowDeficit = true` in the ledger and flagged with `has_conflict = 1` for store manager review.
 - **Keyboard Shortcuts**: `F2` (Barcode focus), `F4` (Payment checkout), `F8` (Returns & refunds), `F9` (Shift register float & close), `F10` (Background sync).
+
+---
+
+## 🛍️ Phase 7 Customer Marketplace & Grocery Shopping PWA
+
+### 1. Database Architecture
+- **`coupons`**: Promotional offers and discounts (`ODIAFIRST` 10% off, `FESTIVE50` flat ₹50 off) with minimum order thresholds, limits, and bilingual titles.
+- **`orders`**: Master consumer orders tracking customer, supermarket, branch, delivery address snapshot, status, payment details, subtotal, delivery fee, packaging fee, taxes, discount, tip, total, and secure 4-digit `delivery_otp`.
+- **`order_items`**: Order line items linking to store products with price, quantity, tax rate, and amounts.
+- **`order_status_logs`**: Lifecycle audit trail tracking (`placed`, `confirmed`, `preparing`, `ready_for_pickup`, `out_for_delivery`, `delivered`, `cancelled`).
+- **`customer_favourites`**: Wishlist of saved supermarkets and grocery items for 1-tap re-purchasing.
+- **`customer_support_tickets`**: Ticket submission for delivery inquiries, missing items, and payment questions.
+
+### 2. Marketplace Business Rules & PWA Highlights
+- **Location-Based Discovery**: Neighborhood picker for Odisha localities (Saheed Nagar `751007`, Patia `751024`, Khandagiri `751030`, Badambadi `753012`).
+- **Single-Supermarket Cart Restriction**: Enforces that all items in an order belong to one supermarket to guarantee 20–45 minute delivery. A confirmation modal provides explicit cart replacement if another store's item is selected.
+- **Real-Time Stock Protection**: Products with 0 available stock (`physical_stock - reserved_stock <= 0`) are disabled and tagged "Out of Stock".
+- **Stock Reservation Engine**: Orders immediately place a 45-minute reservation on store products to safeguard against concurrent POS offline checkouts.
+- **Delivery Charges Policy**: Orders under ₹500 have a ₹29 delivery fee; orders ₹500 and above receive **FREE Delivery**.
+- **Secure 4-Digit Handover OTP**: Generated at checkout and provided to delivery rider upon doorstep handover.
+- **Real-Time Order Tracking**: 5-step visual delivery tracker, order cancellation support, and 1-click reorder.
 
 ---
 

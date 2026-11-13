@@ -29,6 +29,11 @@ import type {
   PosReturn,
   PosSale,
   PosShift,
+  Coupon,
+  CustomerCheckoutQuote,
+  CustomerReorderResponse,
+  CustomerSupportTicket,
+  Order,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -820,6 +825,125 @@ export class OdiaMartApiClient {
       if (params?.date) query.append('date', params.date);
       return this.request<ApiResponse<PosDailyReport>>(`/pos/reports/daily?${query.toString()}`);
     },
+  };
+
+  // ==========================================
+  // PHASE 7: CUSTOMER MARKETPLACE METHODS
+  // ==========================================
+  customer = {
+    getStores: (params?: { lat?: number; lng?: number; search?: string }) => {
+      const query = new URLSearchParams();
+      if (params?.lat) query.append('lat', params.lat.toString());
+      if (params?.lng) query.append('lng', params.lng.toString());
+      if (params?.search) query.append('search', params.search);
+      return this.request<ApiResponse<any[]>>(`/customer/stores?${query.toString()}`);
+    },
+
+    getStoreDetails: (slug: string) =>
+      this.request<ApiResponse<Store>>(`/customer/stores/${slug}`),
+
+    getStoreProducts: (slug: string, params?: { category_id?: number | string; search?: string; page?: number; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.category_id) query.append('category_id', params.category_id.toString());
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', params.page.toString());
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<{
+        success: boolean;
+        data: { current_page: number; data: any[]; total: number; last_page: number };
+      }>(`/customer/stores/${slug}/products?${query.toString()}`);
+    },
+
+    getCoupons: () =>
+      this.request<ApiResponse<Coupon[]>>('/customer/coupons'),
+
+    getCheckoutQuote: (data: {
+      store_id: number;
+      branch_id?: number;
+      items: Array<{ store_product_id: number; quantity: number }>;
+      coupon_code?: string;
+      tip_amount?: number;
+    }) =>
+      this.request<ApiResponse<CustomerCheckoutQuote>>('/customer/cart/quote', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    placeOrder: (data: {
+      store_id: number;
+      branch_id?: number;
+      delivery_address_id?: number;
+      recipient_name?: string;
+      recipient_phone?: string;
+      address_line1?: string;
+      pincode?: string;
+      items: Array<{ store_product_id: number; quantity: number }>;
+      payment_method: string;
+      coupon_code?: string;
+      tip_amount?: number;
+      special_instructions?: string;
+    }) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { order: Order };
+      }>('/customer/orders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getOrders: (page?: number) => {
+      const query = new URLSearchParams();
+      if (page) query.append('page', page.toString());
+      return this.request<{
+        success: boolean;
+        data: { current_page: number; data: Order[]; total: number; last_page: number };
+      }>(`/customer/orders?${query.toString()}`);
+    },
+
+    getOrderTracking: (orderNumber: string) =>
+      this.request<{
+        success: boolean;
+        data: { order: Order; delivery_otp: string };
+      }>(`/customer/orders/${orderNumber}`),
+
+    cancelOrder: (orderNumber: string, reason: string) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: { order: Order };
+      }>(`/customer/orders/${orderNumber}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+
+    reorder: (orderNumber: string) =>
+      this.request<ApiResponse<CustomerReorderResponse>>(`/customer/orders/${orderNumber}/reorder`, {
+        method: 'POST',
+      }),
+
+    getFavourites: () =>
+      this.request<ApiResponse<{ stores: Store[]; products: any[] }>>('/customer/favourites'),
+
+    toggleFavourite: (favourable_type: 'store' | 'product', favourable_id: number) =>
+      this.request<{
+        success: boolean;
+        is_favourited: boolean;
+        message: string;
+      }>('/customer/favourites/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ favourable_type, favourable_id }),
+      }),
+
+    createSupportTicket: (data: { subject: string; category: string; message: string; order_id?: number }) =>
+      this.request<{
+        success: boolean;
+        message: string;
+        data: CustomerSupportTicket;
+      }>('/customer/support/tickets', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
   };
 }
 

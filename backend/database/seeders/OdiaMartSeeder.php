@@ -318,6 +318,9 @@ class OdiaMartSeeder extends Seeder
         // 8. Seed Inventory & Purchasing (Suppliers, Batches, Movements, POs, GRNs)
         $this->call(InventoryAndPurchasingSeeder::class);
 
+        // 9. Seed Customer Marketplace (Coupons & Offers)
+        $this->call(CustomerMarketplaceSeeder::class);
+
         AuditLog::record('system.seeded_rbac', null, null, ['status' => 'complete', 'roles_count' => 12]);
     }
 }
