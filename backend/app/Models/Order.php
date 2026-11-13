@@ -162,4 +162,36 @@ class Order extends Model
     {
         return $this->hasMany(Refund::class, 'order_id');
     }
+
+    public function deliveryPartner(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryPartner::class, 'rider_id');
+    }
+
+    public function deliveryAssignments(): HasMany
+    {
+        return $this->hasMany(DeliveryAssignment::class, 'order_id');
+    }
+
+    public function activeAssignment(): HasOne
+    {
+        return $this->hasOne(DeliveryAssignment::class, 'order_id')
+            ->whereIn('status', ['offered', 'accepted'])
+            ->latestOfMany();
+    }
+
+    public function deliveryTracking(): HasMany
+    {
+        return $this->hasMany(DeliveryTracking::class, 'order_id');
+    }
+
+    public function deliveryEvents(): HasMany
+    {
+        return $this->hasMany(DeliveryEvent::class, 'order_id');
+    }
+
+    public function deliveryProof(): HasOne
+    {
+        return $this->hasOne(DeliveryProof::class, 'order_id');
+    }
 }

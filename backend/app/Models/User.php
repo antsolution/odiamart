@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -240,5 +241,10 @@ class User extends Authenticatable
     public function supportTickets(): HasMany
     {
         return $this->hasMany(CustomerSupportTicket::class, 'user_id');
+    }
+
+    public function deliveryPartner(): HasOne
+    {
+        return $this->hasOne(DeliveryPartner::class);
     }
 }

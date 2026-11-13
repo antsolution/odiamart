@@ -38,6 +38,10 @@ import type {
   OrderSubstitution,
   Payment,
   Refund,
+  DeliveryPartner,
+  RiderDocument,
+  DeliveryAssignment,
+  EtaEstimate,
 } from '@odiamart/types';
 
 export class OdiaMartApiClient {
@@ -1049,6 +1053,155 @@ export class OdiaMartApiClient {
       }>(`/orders/substitutions/${substitutionId}/respond`, {
         method: 'POST',
         body: JSON.stringify({ accept }),
+      }),
+  };
+
+  // Phase 9: Delivery Partner App & Dispatch Management
+  delivery = {
+    register: (data: {
+      vehicle_type: string;
+      vehicle_number?: string;
+      driving_licence_number?: string;
+      pan_number?: string;
+      bank_account_name?: string;
+      bank_account_number?: string;
+      bank_ifsc?: string;
+    }) =>
+      this.request<{ success: boolean; message: string; data: DeliveryPartner }>('/delivery/register', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getProfile: () =>
+      this.request<{ success: boolean; data: DeliveryPartner }>('/delivery/profile'),
+
+    updateProfile: (data: Partial<DeliveryPartner>) =>
+      this.request<{ success: boolean; message: string; data: DeliveryPartner }>('/delivery/profile', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+
+    uploadDocument: (data: { document_type: string; document_number?: string; document_url: string }) =>
+      this.request<{ success: boolean; message: string; data: RiderDocument }>('/delivery/documents', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getDocuments: () =>
+      this.request<{ success: boolean; data: RiderDocument[] }>('/delivery/documents'),
+
+    toggleAvailability: (data: {
+      is_online: boolean;
+      latitude?: number;
+      longitude?: number;
+      battery_percentage?: number;
+      app_version?: string;
+    }) =>
+      this.request<{ success: boolean; message: string; data: { is_online: boolean; latitude?: number; longitude?: number } }>('/delivery/availability', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    updateLocation: (data: {
+      latitude: number;
+      longitude: number;
+      speed_mps?: number;
+      heading_deg?: number;
+      accuracy_meters?: number;
+      battery_level?: number;
+      order_id?: number;
+    }) =>
+      this.request<{ success: boolean; data: { latitude: number; longitude: number; updated_at: string } }>('/delivery/location', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getAssignments: () =>
+      this.request<{ success: boolean; data: any }>('/delivery/assignments'),
+
+    getActiveTask: () =>
+      this.request<{ success: boolean; data: any; message?: string }>('/delivery/assignments/active'),
+
+    acceptAssignment: (id: number) =>
+      this.request<{ success: boolean; message: string; data: DeliveryAssignment }>(`/delivery/assignments/${id}/accept`, {
+        method: 'POST',
+      }),
+
+    rejectAssignment: (id: number, reason?: string) =>
+      this.request<{ success: boolean; message: string; data: DeliveryAssignment }>(`/delivery/assignments/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+
+    confirmPickup: (orderNumber: string, data?: { latitude?: number; longitude?: number }) =>
+      this.request<{ success: boolean; message: string; data: any }>(`/delivery/orders/${orderNumber}/pickup`, {
+        method: 'POST',
+        body: JSON.stringify(data ?? {}),
+      }),
+
+    verifyDeliveryOtp: (
+      orderNumber: string,
+      data: {
+        otp: string;
+        photo_url?: string;
+        signature_url?: string;
+        notes?: string;
+        latitude?: number;
+        longitude?: number;
+      }
+    ) =>
+      this.request<{ success: boolean; message: string; data: any }>(`/delivery/orders/${orderNumber}/verify-otp`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    getHistory: () =>
+      this.request<{ success: boolean; data: any }>('/delivery/history'),
+
+    getEarnings: () =>
+      this.request<{
+        success: boolean;
+        data: {
+          total_earnings: number;
+          today_earnings: number;
+          week_earnings: number;
+          total_trips: number;
+          rating: number;
+        };
+      }>('/delivery/earnings'),
+  };
+
+  dispatch = {
+    getCandidates: (orderNumber: string) =>
+      this.request<{ success: boolean; order_number: string; candidates_count: number; data: any[] }>(`/dispatch/candidates/${orderNumber}`),
+
+    assignManually: (data: { order_number: string; delivery_partner_id: number; timeout_seconds?: number }) =>
+      this.request<{ success: boolean; message: string; data: DeliveryAssignment }>('/dispatch/assign-manual', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+
+    autoAssign: (orderNumber: string) =>
+      this.request<{ success: boolean; message: string; data: DeliveryAssignment }>(`/dispatch/auto-assign/${orderNumber}`, {
+        method: 'POST',
+      }),
+
+    getMonitor: () =>
+      this.request<{ success: boolean; data: any }>('/dispatch/monitor'),
+
+    calculateEta: (params: {
+      store_latitude: number;
+      store_longitude: number;
+      customer_latitude: number;
+      customer_longitude: number;
+      items_count?: number;
+      active_orders?: number;
+      nearby_riders?: number;
+      delay_minutes?: number;
+    }) =>
+      this.request<{ success: boolean; data: EtaEstimate }>('/dispatch/eta', {
+        method: 'POST',
+        body: JSON.stringify(params),
       }),
   };
 }

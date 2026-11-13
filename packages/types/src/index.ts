@@ -1253,6 +1253,178 @@ export interface Payment {
   refunds?: Refund[];
 }
 
+// ==========================================
+// Phase 9: Delivery Partner & Dispatch Types
+// ==========================================
+
+export type VehicleType = 'bike' | 'scooter' | 'ev' | 'bicycle';
+
+export type RiderVerificationStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
+
+export type RiderDocumentType =
+  | 'driving_licence'
+  | 'rc_book'
+  | 'aadhaar_card'
+  | 'pan_card'
+  | 'vehicle_insurance';
+
+export interface RiderDocument {
+  id: number;
+  delivery_partner_id: number;
+  document_type: RiderDocumentType;
+  document_number?: string | null;
+  document_url: string;
+  verification_status: 'pending' | 'verified' | 'rejected';
+  rejection_reason?: string | null;
+  verified_at?: string | null;
+  created_at?: string;
+}
+
+export interface DeliveryPartner {
+  id: number;
+  user_id: number;
+  rider_code: string;
+  phone?: string | null;
+  vehicle_type: VehicleType;
+  vehicle_number?: string | null;
+  driving_licence_number?: string | null;
+  pan_number?: string | null;
+  bank_account_name?: string | null;
+  bank_account_number?: string | null;
+  bank_ifsc?: string | null;
+  verification_status: RiderVerificationStatus;
+  rejection_reason?: string | null;
+  is_online: boolean;
+  active_status: 'active' | 'inactive';
+  current_latitude?: number | null;
+  current_longitude?: number | null;
+  last_location_updated_at?: string | null;
+  max_concurrent_orders: number;
+  active_assignments_count: number;
+  total_deliveries_completed: number;
+  rating: number;
+  total_earnings: number;
+  created_at?: string;
+  updated_at?: string;
+  user?: User;
+  documents?: RiderDocument[];
+  activeAssignment?: DeliveryAssignment | null;
+}
+
+export type AssignmentStatus =
+  | 'offered'
+  | 'accepted'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled'
+  | 'completed';
+
+export interface DeliveryAssignment {
+  id: number;
+  order_id: number;
+  delivery_partner_id: number;
+  status: AssignmentStatus;
+  offered_at: string;
+  accepted_at?: string | null;
+  rejected_at?: string | null;
+  expires_at: string;
+  rejection_reason?: string | null;
+  reassignment_count: number;
+  distance_km: number;
+  estimated_payout: number;
+  order?: Order;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DeliveryTracking {
+  id: number;
+  order_id: number;
+  delivery_partner_id: number;
+  latitude: number;
+  longitude: number;
+  speed_mps?: number | null;
+  heading_deg?: number | null;
+  accuracy_meters?: number | null;
+  battery_level?: number | null;
+  recorded_at: string;
+}
+
+export type DeliveryEventType =
+  | 'assignment_offered'
+  | 'assignment_accepted'
+  | 'assignment_rejected'
+  | 'assignment_expired'
+  | 'arrived_at_store'
+  | 'order_picked_up'
+  | 'in_transit'
+  | 'arrived_at_customer'
+  | 'otp_verified'
+  | 'delivered'
+  | 'assignment_cancelled';
+
+export interface DeliveryEvent {
+  id: number;
+  order_id: number;
+  delivery_assignment_id?: number | null;
+  event_type: DeliveryEventType;
+  latitude?: number | null;
+  longitude?: number | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface DeliveryProof {
+  id: number;
+  order_id: number;
+  delivery_partner_id: number;
+  proof_type: 'otp' | 'signature' | 'photo' | 'customer_confirmation';
+  otp_code?: string | null;
+  signature_url?: string | null;
+  photo_url?: string | null;
+  notes?: string | null;
+  verified_at: string;
+}
+
+export interface DeliveryPricing {
+  id: number;
+  city: string;
+  base_fare: number;
+  base_distance_km: number;
+  per_km_rate: number;
+  surge_multiplier: number;
+  night_allowance: number;
+  rain_allowance: number;
+  min_payout_guarantee: number;
+  currency: string;
+  is_active: boolean;
+}
+
+export interface DispatchCandidate {
+  rider: DeliveryPartner;
+  distance_to_store_km: number;
+  estimated_reach_minutes: number;
+  rating: number;
+  total_completed: number;
+}
+
+export interface EtaEstimate {
+  estimated_minutes: number;
+  min_minutes: number;
+  max_minutes: number;
+  display_eta: string;
+  can_support_20_minutes: boolean;
+  breakdown: {
+    prep_time_minutes: number;
+    rider_dispatch_minutes: number;
+    transit_minutes: number;
+    handover_minutes: number;
+    operational_delay_minutes: number;
+    distance_km: number;
+    routing_provider: string;
+  };
+}
+
 
 
 

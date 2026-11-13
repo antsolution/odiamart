@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\StoreAdminController;
 use App\Http\Controllers\Api\V1\Admin\SupermarketController as AdminSupermarketController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Customer\CustomerMarketplaceController;
+use App\Http\Controllers\Api\V1\Delivery\DeliveryManagementController;
 use App\Http\Controllers\Api\V1\Order\OrderManagementController;
 use App\Http\Controllers\Api\V1\Pos\PosController;
 use App\Http\Controllers\Api\V1\Public\CatalogueController as PublicCatalogueController;
@@ -408,5 +409,43 @@ Route::prefix('v1')->group(function () {
         Route::post('/{orderNumber}/refunds', [OrderManagementController::class, 'refund']);
         Route::post('/{orderNumber}/substitutions', [OrderManagementController::class, 'proposeSubstitution']);
         Route::post('/substitutions/{id}/respond', [OrderManagementController::class, 'respondSubstitution']);
+    });
+
+    // ==========================================
+    // Phase 9: Delivery Partner App & Dispatch
+    // ==========================================
+    Route::prefix('delivery')->middleware(['auth:sanctum'])->group(function () {
+        // Rider Onboarding & Profile
+        Route::post('/register', [DeliveryManagementController::class, 'register']);
+        Route::get('/profile', [DeliveryManagementController::class, 'getProfile']);
+        Route::put('/profile', [DeliveryManagementController::class, 'updateProfile']);
+        Route::post('/documents', [DeliveryManagementController::class, 'uploadDocument']);
+        Route::get('/documents', [DeliveryManagementController::class, 'getDocuments']);
+
+        // Availability & Geolocation Tracking
+        Route::post('/availability', [DeliveryManagementController::class, 'toggleAvailability']);
+        Route::post('/location', [DeliveryManagementController::class, 'updateLocation']);
+
+        // Assignments & Active Task
+        Route::get('/assignments', [DeliveryManagementController::class, 'getAssignments']);
+        Route::get('/assignments/active', [DeliveryManagementController::class, 'getActiveTask']);
+        Route::post('/assignments/{id}/accept', [DeliveryManagementController::class, 'acceptAssignment']);
+        Route::post('/assignments/{id}/reject', [DeliveryManagementController::class, 'rejectAssignment']);
+
+        // Pickup & Handover
+        Route::post('/orders/{orderNumber}/pickup', [DeliveryManagementController::class, 'confirmPickup']);
+        Route::post('/orders/{orderNumber}/verify-otp', [DeliveryManagementController::class, 'verifyDeliveryOtp']);
+
+        // Earnings & History
+        Route::get('/history', [DeliveryManagementController::class, 'getHistory']);
+        Route::get('/earnings', [DeliveryManagementController::class, 'getEarnings']);
+    });
+
+    Route::prefix('dispatch')->middleware(['auth:sanctum'])->group(function () {
+        Route::get('/candidates/{orderNumber}', [DeliveryManagementController::class, 'getCandidates']);
+        Route::post('/assign-manual', [DeliveryManagementController::class, 'assignManually']);
+        Route::post('/auto-assign/{orderNumber}', [DeliveryManagementController::class, 'autoAssign']);
+        Route::get('/monitor', [DeliveryManagementController::class, 'getDispatchMonitor']);
+        Route::post('/eta', [DeliveryManagementController::class, 'calculateEta']);
     });
 });

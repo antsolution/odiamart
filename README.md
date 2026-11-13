@@ -122,7 +122,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 4. Automated Testing
 ```bash
-# Run backend PHPUnit / Pest tests (86 tests, 507 assertions):
+# Run backend PHPUnit / Pest tests (96 tests, 570 assertions):
 cd backend
 php artisan test
 
@@ -238,6 +238,27 @@ pnpm build
 - **Automatic Stock Release on Failure**: Releasing reserved stock back to the physical pool upon cancellation, store rejection, or payment failure.
 - **Provider-Independent Payment Adapters**: Polymorphic architecture supporting `cod` (Cash on Delivery), `manual_upi` (12-digit Indian UPI UTR verification), and `simulator` (instant authorization, card decline, refunds, and HMAC-SHA256 signed webhooks).
 - **Comprehensive Documentation**: Complete specifications available in [`docs/ORDER_AND_PAYMENT_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/ORDER_AND_PAYMENT_MANAGEMENT.md).
+
+---
+
+## 🛵 Phase 9 Delivery Partner Application & Dispatch System
+
+### 1. Database Architecture & New Tables
+- **`delivery_partners`**: Rider profile, vehicle information, licence, verification status, active status, ratings, and total earnings.
+- **`rider_documents`**: KYC document verification records (Driving Licence, RC Book, Aadhaar, PAN, Vehicle Insurance).
+- **`rider_availability`**: Online shift monitoring, GPS coordinates, battery level, and app versions.
+- **`delivery_assignments`**: Order dispatch task offers with 60–90 second countdown expiration, distance in km, and calculated payout.
+- **`delivery_tracking`**: Real-time GPS location breadcrumbs collected during active delivery missions.
+- **`delivery_events`**: Immutable audit logs capturing dispatch milestones (`assignment_offered`, `assignment_accepted`, `order_picked_up`, `in_transit`, `otp_verified`, `delivered`).
+- **`delivery_proofs`**: Doorstep handover verification with customer 4-digit OTP, signature, photo, and completion timestamps.
+- **`delivery_pricing`**: Dynamic city fare matrix (base fare ₹30 for first 2 km, ₹10/km thereafter, surge multiplier, night/rain allowances).
+
+### 2. Core Architectural Components
+- **Intelligent Dispatch Engine (`DispatchService`)**: Candidate ranking based on proximity to store branch, max concurrent orders, active availability, and previous rejection history.
+- **Provider-Independent Routing Interface (`RoutingServiceInterface`)**: `HaversineRoutingService` with road tortuosity factor ($1.25\times$) and vehicle speed models; `OsrmRoutingService` for road-network polyline routing with automatic fallback.
+- **Realistic Dynamic ETA Engine (`EtaEstimationService`)**: Computes honest fulfillment ETAs combining store preparation, rider dispatch, road transit, and doorstep handovers — strictly preventing artificial 20-minute claims.
+- **Privacy-First Geolocation Tracking**: Explicit user permission, sensible 20-second tracking intervals, active only during in-progress orders.
+- **Comprehensive Documentation**: Complete specifications available in [`docs/DELIVERY_MANAGEMENT.md`](file:///c:/Users/ADMIN/Documents/OdiaMart/docs/DELIVERY_MANAGEMENT.md).
 
 ---
 
