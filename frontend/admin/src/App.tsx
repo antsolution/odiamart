@@ -66,7 +66,32 @@ export default function AdminApp() {
   const [adminInvOverview, setAdminInvOverview] = useState<any | null>(null);
   const [adminExceptions, setAdminExceptions] = useState<any | null>(null);
   const [invLoading, setInvLoading] = useState(false);
-  const [invSubTab, setInvSubTab] = useState<'overview' | 'expiring' | 'store_health' | 'write_offs'>('overview');
+  const [invSubTab, setInvSubTab] = useState<'overview' | 'all_products' | 'expiring' | 'store_health' | 'write_offs'>('all_products');
+
+  // Global Inventory Management State
+  const [globalProducts, setGlobalProducts] = useState<any[]>([]);
+  const [globalProductsTotal, setGlobalProductsTotal] = useState<number>(0);
+  const [globalPage, setGlobalPage] = useState<number>(1);
+  const [globalLastPage, setGlobalLastPage] = useState<number>(1);
+  const [globalStoreFilter, setGlobalStoreFilter] = useState<string>('');
+  const [globalStockStatusFilter, setGlobalStockStatusFilter] = useState<string>('all');
+  const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [globalLoading, setGlobalLoading] = useState<boolean>(false);
+
+  // Stock Adjustment Modal
+  const [adjustingProduct, setAdjustingProduct] = useState<any | null>(null);
+  const [adjustQty, setAdjustQty] = useState<number>(0);
+  const [adjustType, setAdjustType] = useState<string>('audit_reconciliation');
+  const [adjustReason, setAdjustReason] = useState<string>('');
+  const [adjustSubmitting, setAdjustSubmitting] = useState<boolean>(false);
+
+  // Broadcast Catalogue Modal
+  const [showBroadcastModal, setShowBroadcastModal] = useState<boolean>(false);
+  const [broadcastProductId, setBroadcastProductId] = useState<string>('');
+  const [broadcastSellingPrice, setBroadcastSellingPrice] = useState<number>(50);
+  const [broadcastMrp, setBroadcastMrp] = useState<number>(60);
+  const [broadcastInitialStock, setBroadcastInitialStock] = useState<number>(100);
+  const [broadcastSubmitting, setBroadcastSubmitting] = useState<boolean>(false);
 
   // Phase 4: Master Catalogue State
   const [categories, setCategories] = useState<Category[]>([]);
@@ -787,10 +812,108 @@ export default function AdminApp() {
       if (exceptionsRes.success) {
         setAdminExceptions(exceptionsRes.data);
       }
+      await loadGlobalProducts(1);
     } catch (e) {
       console.error(e);
     } finally {
       setInvLoading(false);
+    }
+  };
+
+  const loadGlobalProducts = async (page = 1) => {
+    setGlobalLoading(true);
+    try {
+      const res = await apiClient.admin.getGlobalInventoryProducts({
+        page,
+        per_page: 20,
+        store_id: globalStoreFilter || undefined,
+        stock_status: globalStockStatusFilter !== 'all' ? globalStockStatusFilter : undefined,
+        search: globalSearch || undefined,
+      });
+      if (res.success && res.data) {
+        setGlobalProducts(res.data.data || []);
+        setGlobalProductsTotal(res.data.total || 0);
+        setGlobalPage(res.data.current_page || 1);
+        setGlobalLastPage(res.data.last_page || 1);
+      }
+    } catch (e: any) {
+      console.error('Failed to load global products:', e);
+    } finally {
+      setGlobalLoading(false);
+    }
+  };
+
+  const handleAdjustStock = async () => {
+    if (!adjustingProduct || !adjustQty || !adjustReason) {
+      alert('Please fill out all adjustment fields.');
+      return;
+    }
+    setAdjustSubmitting(true);
+    try {
+      const res = await apiClient.admin.adjustGlobalInventory({
+        store_product_id: adjustingProduct.id,
+        quantity_adjusted: Number(adjustQty),
+        adjustment_type: adjustType,
+        reason: adjustReason,
+      });
+      if (res.success) {
+        alert(res.message || 'Stock successfully adjusted!');
+        setAdjustingProduct(null);
+        setAdjustQty(0);
+        setAdjustReason('');
+        loadGlobalProducts(globalPage);
+        loadAdminInventory();
+      }
+    } catch (e: any) {
+      alert(e.message || 'Failed to adjust stock');
+    } finally {
+      setAdjustSubmitting(false);
+    }
+  };
+
+  const handleToggleVisibility = async (sp: any) => {
+    const action = sp.is_visible ? 'HIDE' : 'RESTORE';
+    if (!confirm(`Are you sure you want to ${action} '${sp.product?.name}' for ${sp.store?.name}?`)) {
+      return;
+    }
+    try {
+      const res = await apiClient.admin.toggleGlobalProductVisibility(sp.id);
+      if (res.success) {
+        alert(res.message);
+        loadGlobalProducts(globalPage);
+      }
+    } catch (e: any) {
+      alert(e.message || 'Failed to toggle visibility');
+    }
+  };
+
+  const handleBroadcastCatalogue = async () => {
+    if (!broadcastProductId || !broadcastSellingPrice || !broadcastMrp) {
+      alert('Please select a master product and enter valid pricing.');
+      return;
+    }
+    if (broadcastSellingPrice > broadcastMrp) {
+      alert('Selling price cannot exceed Maximum Retail Price (MRP).');
+      return;
+    }
+    setBroadcastSubmitting(true);
+    try {
+      const res = await apiClient.admin.broadcastCatalogueToStores({
+        product_id: Number(broadcastProductId),
+        selling_price: Number(broadcastSellingPrice),
+        mrp: Number(broadcastMrp),
+        initial_stock: Number(broadcastInitialStock) || 0,
+      });
+      if (res.success) {
+        alert(res.message || 'Catalogue broadcast successful!');
+        setShowBroadcastModal(false);
+        loadGlobalProducts(1);
+        loadAdminInventory();
+      }
+    } catch (e: any) {
+      alert(e.message || 'Failed to broadcast catalogue');
+    } finally {
+      setBroadcastSubmitting(false);
     }
   };
 
@@ -874,8 +997,8 @@ export default function AdminApp() {
 
           <button
             onClick={() => setStatusFilter('pending')}
-            className={`p-4 rounded-xl border text-left transition ${
-              statusFilter === 'pending' ? 'bg-yellow-500 text-white shadow-sm' : 'bg-white text-gray-800 hover:border-yellow-300'
+            className={`p-4 rounded-xl border text-left transition cursor-pointer ${
+              statusFilter === 'pending' ? 'bg-[#F4A340] text-[#252B29] font-bold shadow-sm' : 'bg-white text-gray-800 hover:border-[#F4A340]'
             }`}
           >
             <div className="text-[11px] uppercase font-bold tracking-wider opacity-80">Pending</div>
@@ -884,7 +1007,7 @@ export default function AdminApp() {
 
           <button
             onClick={() => setStatusFilter('under_review')}
-            className={`p-4 rounded-xl border text-left transition ${
+            className={`p-4 rounded-xl border text-left transition cursor-pointer ${
               statusFilter === 'under_review' ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-gray-800 hover:border-blue-300'
             }`}
           >
@@ -894,8 +1017,8 @@ export default function AdminApp() {
 
           <button
             onClick={() => setStatusFilter('approved')}
-            className={`p-4 rounded-xl border text-left transition ${
-              statusFilter === 'approved' ? 'bg-green-700 text-white shadow-sm' : 'bg-white text-gray-800 hover:border-green-300'
+            className={`p-4 rounded-xl border text-left transition cursor-pointer ${
+              statusFilter === 'approved' ? 'bg-[#14533D] text-white shadow-sm' : 'bg-white text-gray-800 hover:border-[#55B86A]'
             }`}
           >
             <div className="text-[11px] uppercase font-bold tracking-wider opacity-80">Approved</div>
@@ -924,16 +1047,16 @@ export default function AdminApp() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-gray-200 mb-6 gap-6">
+        <div className="flex border-b border-gray-200 mb-6 gap-4 overflow-x-auto pb-1 scrollbar-none">
           <button
             onClick={() => setActiveTab('stores')}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'stores'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Supermarkets Registry ({stores.length})
+            Stores ({stores.length})
           </button>
 
           <button
@@ -941,13 +1064,13 @@ export default function AdminApp() {
               setActiveTab('catalogue');
               loadCatalogue();
             }}
-            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
               activeTab === 'catalogue'
                 ? 'border-[#14533D] text-[#14533D]'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Master Catalogue ({products.length})
+            Item Catalogue ({products.length})
           </button>
 
           <button
@@ -961,19 +1084,19 @@ export default function AdminApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Marketplace Stock & Exceptions
+            Stock Control
           </button>
 
           {hasCommissionPerm && (
             <button
               onClick={() => setActiveTab('commissions')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
                 activeTab === 'commissions'
                   ? 'border-[#14533D] text-[#14533D]'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
-              Commissions & Settlements
+              Payments &amp; Fees
             </button>
           )}
 
@@ -988,7 +1111,7 @@ export default function AdminApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            📊 Analytics & Insights
+            📊 Reports
           </button>
 
           <button
@@ -1002,7 +1125,7 @@ export default function AdminApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            🎧 Support Desk ({supportTickets.length})
+            🎧 Help Tickets ({supportTickets.length})
           </button>
 
           <button
@@ -1016,19 +1139,19 @@ export default function AdminApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            🎁 Marketing & Banners
+            🎁 Offers &amp; Banners
           </button>
 
           {hasAuditPerm && (
             <button
               onClick={() => setActiveTab('audit')}
-              className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
                 activeTab === 'audit'
                   ? 'border-[#14533D] text-[#14533D]'
                   : 'border-transparent text-gray-500 hover:text-gray-700'
               }`}
             >
-              Audit Trail ({auditLogs.length})
+              Activity Log ({auditLogs.length})
             </button>
           )}
 
@@ -1414,13 +1537,13 @@ export default function AdminApp() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold text-[#252B29]">Marketplace Inventory & Exception Governance</h2>
+                <h2 className="text-lg font-bold text-[#252B29]">All Stores Stock Control</h2>
                 <p className="text-xs text-gray-500">
-                  Platform-wide inventory oversight across all onboarded Odisha supermarkets, stock availability, batch expiry monitoring, and loss write-offs.
+                  Check items across every supermarket, fix stock counts, hide items if needed, or send new products to all stores.
                 </p>
               </div>
               <Button size="sm" variant="outline" onClick={loadAdminInventory} isLoading={invLoading}>
-                🔄 Refresh Marketplace Stock
+                🔄 Refresh Stock
               </Button>
             </div>
 
@@ -1495,38 +1618,292 @@ export default function AdminApp() {
             </div>
 
             {/* Sub-navigation Tabs */}
-            <div className="flex gap-2 border-b border-gray-200 pb-2 text-xs font-semibold">
+            <div className="flex gap-2 border-b border-gray-200 pb-2 text-xs font-semibold overflow-x-auto">
+              <button
+                onClick={() => {
+                  setInvSubTab('all_products');
+                  if (globalProducts.length === 0) {
+                    loadGlobalProducts(1);
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
+                  invSubTab === 'all_products'
+                    ? 'bg-[#14533D] text-white shadow-sm'
+                    : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                }`}
+              >
+                🌐 All Store Stock ({globalProductsTotal})
+              </button>
               <button
                 onClick={() => setInvSubTab('overview')}
-                className={`px-3 py-1.5 rounded-lg transition ${
+                className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
                   invSubTab === 'overview'
                     ? 'bg-[#14533D] text-white shadow-sm'
                     : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
                 }`}
               >
-                Store Stock Health ({adminExceptions?.store_inventory_health?.length ?? 0} Supermarkets)
+                Store Summary ({adminExceptions?.store_inventory_health?.length ?? 0})
               </button>
               <button
                 onClick={() => setInvSubTab('expiring')}
-                className={`px-3 py-1.5 rounded-lg transition ${
+                className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
                   invSubTab === 'expiring'
                     ? 'bg-[#14533D] text-white shadow-sm'
                     : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
                 }`}
               >
-                Perishable Expiry Alert ({adminExceptions?.expiring_batches?.length ?? 0} Batches)
+                Expiring Soon ({adminExceptions?.expiring_batches?.length ?? 0})
               </button>
               <button
                 onClick={() => setInvSubTab('write_offs')}
-                className={`px-3 py-1.5 rounded-lg transition ${
+                className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition ${
                   invSubTab === 'write_offs'
                     ? 'bg-[#14533D] text-white shadow-sm'
                     : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
                 }`}
               >
-                Damage & Shrinkage Audit ({adminExceptions?.recent_damage_and_losses?.length ?? 0} Write-offs)
+                Damaged / Lost ({adminExceptions?.recent_damage_and_losses?.length ?? 0})
               </button>
             </div>
+
+            {/* Sub-tab: Global Stock Hub (All Supermarkets & Products) */}
+            {invSubTab === 'all_products' && (
+              <div className="space-y-4">
+                <Card>
+                  {/* Controls header */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                    <div>
+                      <h3 className="font-bold text-sm text-[#252B29] flex items-center gap-2">
+                        <span>🌐</span> All Stores Stock List
+                      </h3>
+                      <p className="text-xs text-gray-500">
+                        Search items, adjust counts, hide items from shoppers, or send an item to every store.
+                      </p>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setShowBroadcastModal(true)}
+                      className="bg-[#F4A340] hover:bg-[#d9892b] text-white border-0 shadow-sm"
+                    >
+                      📢 Send Item to All Stores
+                    </Button>
+                  </div>
+
+                  {/* Filter & Search Bar */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-4">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">Search Products</label>
+                      <input
+                        type="text"
+                        placeholder="Search SKU, name, barcode, town..."
+                        value={globalSearch}
+                        onChange={(e) => setGlobalSearch(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && loadGlobalProducts(1)}
+                        className="w-full text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">Filter by Supermarket</label>
+                      <select
+                        value={globalStoreFilter}
+                        onChange={(e) => setGlobalStoreFilter(e.target.value)}
+                        className="w-full text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] bg-white"
+                      >
+                        <option value="">All Supermarkets</option>
+                        {stores.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.town || s.district || 'Odisha'})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">Stock Availability</label>
+                      <select
+                        value={globalStockStatusFilter}
+                        onChange={(e) => setGlobalStockStatusFilter(e.target.value)}
+                        className="w-full text-xs px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] bg-white"
+                      >
+                        <option value="all">All Stock Statuses</option>
+                        <option value="in_stock">In Stock</option>
+                        <option value="low_stock">Low Stock Alerts</option>
+                        <option value="out_of_stock">Out of Stock</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => loadGlobalProducts(1)}
+                        isLoading={globalLoading}
+                        className="w-full h-[34px] text-xs"
+                      >
+                        Apply Filters
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setGlobalSearch('');
+                          setGlobalStoreFilter('');
+                          setGlobalStockStatusFilter('all');
+                          loadGlobalProducts(1);
+                        }}
+                        className="h-[34px] text-xs px-3"
+                      >
+                        Reset
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+
+                {/* Products Table Card */}
+                <Card>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 text-xs">
+                      <thead>
+                        <tr className="bg-gray-50 text-left font-semibold text-gray-500 uppercase tracking-wider">
+                          <th className="py-3 px-3">Store</th>
+                          <th className="py-3 px-3">Item Name</th>
+                          <th className="py-3 px-3 text-right">In Shop</th>
+                          <th className="py-3 px-3 text-right">In Carts</th>
+                          <th className="py-3 px-3 text-right font-black text-emerald-800">Ready to Sell</th>
+                          <th className="py-3 px-3 text-right">Price / MRP</th>
+                          <th className="py-3 px-3 text-center">Status</th>
+                          <th className="py-3 px-3 text-center">Shown Online</th>
+                          <th className="py-3 px-3 text-center">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {globalLoading ? (
+                          <tr>
+                            <td colSpan={9} className="py-12 text-center text-gray-500">
+                              <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-[#14533D] border-t-transparent mb-2"></div>
+                              <p>Loading marketplace inventory from all supermarkets...</p>
+                            </td>
+                          </tr>
+                        ) : globalProducts.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="py-12 text-center text-gray-400">
+                              No store products matched your search/filter criteria.
+                            </td>
+                          </tr>
+                        ) : (
+                          globalProducts.map((sp: any) => {
+                            const avail = Math.max(0, (Number(sp.physical_stock) || 0) - (Number(sp.reserved_stock) || 0));
+                            return (
+                              <tr key={sp.id} className="hover:bg-gray-50 transition">
+                                <td className="py-3 px-3">
+                                  <div className="font-bold text-gray-900">{sp.store?.name || `Store #${sp.store_id}`}</div>
+                                  <div className="text-[10px] text-gray-500">
+                                    📍 {sp.store?.town || sp.store?.district || 'Odisha'} {sp.branch ? `• ${sp.branch.name}` : ''}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="font-bold text-gray-900">{sp.product?.name}</div>
+                                  {sp.product?.name_or && (
+                                    <div className="text-[11px] text-emerald-800 font-medium">{sp.product.name_or}</div>
+                                  )}
+                                  <div className="text-[10px] text-gray-400 font-mono mt-0.5">
+                                    SKU: {sp.product?.sku || 'N/A'} {sp.product?.category ? `• ${sp.product.category.name}` : ''}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono text-gray-800 font-semibold">
+                                  {parseFloat(String(sp.physical_stock || 0)).toFixed(1)}
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono text-orange-600 font-semibold">
+                                  {parseFloat(String(sp.reserved_stock || 0)).toFixed(1)}
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono font-black text-emerald-700 text-sm">
+                                  {avail.toFixed(1)}
+                                </td>
+                                <td className="py-3 px-3 text-right font-mono">
+                                  <span className="font-bold text-gray-900">₹{parseFloat(String(sp.selling_price)).toFixed(2)}</span>
+                                  <span className="text-[10px] text-gray-400 line-through ml-1">₹{parseFloat(String(sp.mrp)).toFixed(2)}</span>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                                      sp.stock_status === 'in_stock'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : sp.stock_status === 'low_stock'
+                                        ? 'bg-yellow-100 text-yellow-800'
+                                        : 'bg-red-100 text-red-800'
+                                    }`}
+                                  >
+                                    {sp.stock_status?.replace(/_/g, ' ') || 'unknown'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <button
+                                    onClick={() => handleToggleVisibility(sp)}
+                                    title="Click to toggle visibility on customer marketplace"
+                                    className={`px-2 py-1 rounded text-[10px] font-black uppercase transition ${
+                                      sp.is_visible
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                        : 'bg-gray-100 text-gray-500 border border-gray-300 hover:bg-gray-200'
+                                    }`}
+                                  >
+                                    {sp.is_visible ? '👁️ Live' : '🙈 Hidden'}
+                                  </button>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setAdjustingProduct(sp);
+                                      setAdjustQty(0);
+                                      setAdjustReason('');
+                                      setAdjustType('audit_reconciliation');
+                                    }}
+                                    className="text-[11px] py-1 px-2.5 h-auto font-medium"
+                                  >
+                                    ⚖️ Adjust Stock
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Bar */}
+                  {globalLastPage > 1 && (
+                    <div className="flex items-center justify-between pt-4 border-t border-gray-100 text-xs text-gray-600">
+                      <div>
+                        Page <span className="font-bold text-gray-900">{globalPage}</span> of <span className="font-bold text-gray-900">{globalLastPage}</span> ({globalProductsTotal} total listings)
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={globalPage <= 1}
+                          onClick={() => loadGlobalProducts(globalPage - 1)}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={globalPage >= globalLastPage}
+                          onClick={() => loadGlobalProducts(globalPage + 1)}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              </div>
+            )}
 
             {/* Sub-tab 1: Store Stock Health */}
             {invSubTab === 'overview' && (
@@ -3780,6 +4157,202 @@ export default function AdminApp() {
                 </Button>
               </div>
             </form>
+          </Modal>
+        )}
+
+        {/* Global Inventory Stock Adjustment Modal */}
+        {adjustingProduct && (
+          <Modal
+            isOpen={true}
+            onClose={() => setAdjustingProduct(null)}
+            title={`Global Stock Adjustment: ${adjustingProduct.product?.name}`}
+          >
+            <div className="space-y-4 text-xs">
+              <div className="bg-gray-50 p-3 rounded-xl border space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Supermarket:</span>
+                  <span className="font-bold text-gray-900">{adjustingProduct.store?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Location:</span>
+                  <span className="font-bold text-gray-900">{adjustingProduct.store?.town || 'Odisha'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Current Physical Units:</span>
+                  <span className="font-bold font-mono text-gray-900">{parseFloat(String(adjustingProduct.physical_stock)).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-500">Active Cart Reservations:</span>
+                  <span className="font-bold font-mono text-orange-600">{parseFloat(String(adjustingProduct.reserved_stock)).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between pt-1 border-t">
+                  <span className="font-bold text-gray-700">Currently Available:</span>
+                  <span className="font-black font-mono text-emerald-700">
+                    {Math.max(0, (Number(adjustingProduct.physical_stock) || 0) - (Number(adjustingProduct.reserved_stock) || 0)).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Adjustment Type</label>
+                  <select
+                    value={adjustType}
+                    onChange={(e) => setAdjustType(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] bg-white text-xs"
+                  >
+                    <option value="audit_reconciliation">Stock Count Correction</option>
+                    <option value="opening_stock">Starting Stock Count</option>
+                    <option value="damaged">Damaged Items (Remove)</option>
+                    <option value="expired">Expired Items (Remove)</option>
+                    <option value="theft_or_loss">Missing / Lost Items</option>
+                    <option value="correction">Other Stock Fix</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">
+                    Units to Adjust (+ for addition, - for deduction)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="e.g. 10 or -5"
+                    value={adjustQty}
+                    onChange={(e) => setAdjustQty(parseFloat(e.target.value) || 0)}
+                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] text-xs font-mono"
+                  />
+                  <p className="text-[10px] text-gray-500 mt-0.5">
+                    Resulting physical stock will be:{' '}
+                    <strong>{(Number(adjustingProduct.physical_stock) + Number(adjustQty)).toFixed(2)} units</strong>
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Mandatory Audit Reason</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="State reason for audit trail (e.g. Physical inventory mismatch found during visit)"
+                    value={adjustReason}
+                    onChange={(e) => setAdjustReason(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setAdjustingProduct(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={handleAdjustStock}
+                  isLoading={adjustSubmitting}
+                >
+                  Confirm & Commit Stock Adjustment
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        )}
+
+        {/* Global Catalogue Broadcast Modal */}
+        {showBroadcastModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowBroadcastModal(false)}
+            title="Send Item to All Supermarkets"
+          >
+            <div className="space-y-4 text-xs">
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-xl">
+                <p className="font-bold text-[11px] mb-1">⚡ Quick Store Rollout</p>
+                <p className="text-[10px]">
+                  This adds the chosen item with your price and opening stock to every approved store so customers can buy it right away.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Select Master Product</label>
+                  <select
+                    value={broadcastProductId}
+                    onChange={(e) => {
+                      setBroadcastProductId(e.target.value);
+                      const prod = products.find((p) => String(p.id) === e.target.value);
+                      if (prod) {
+                        setBroadcastMrp(Number(prod.mrp) || 60);
+                        setBroadcastSellingPrice(Math.round((Number(prod.mrp) || 60) * 0.9));
+                      }
+                    }}
+                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] bg-white text-xs"
+                  >
+                    <option value="">-- Choose Catalogue SKU --</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.name_or ? `(${p.name_or})` : ''} • SKU: {p.sku || p.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Maximum Retail Price (₹ MRP)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={broadcastMrp}
+                      onChange={(e) => setBroadcastMrp(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] text-xs font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Recommended Selling Price (₹)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={broadcastSellingPrice}
+                      onChange={(e) => setBroadcastSellingPrice(parseFloat(e.target.value) || 0)}
+                      className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Initial Stock per Supermarket (units)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    value={broadcastInitialStock}
+                    onChange={(e) => setBroadcastInitialStock(parseInt(e.target.value, 10) || 0)}
+                    className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-1 focus:ring-[#14533D] text-xs font-mono"
+                  />
+                  <p className="text-[10px] text-gray-500 mt-0.5">
+                    Will be added as sellable physical inventory across {stores.length} supermarkets.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowBroadcastModal(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={handleBroadcastCatalogue}
+                  isLoading={broadcastSubmitting}
+                  className="bg-[#14533D] text-white"
+                >
+                  🚀 Send to All Stores
+                </Button>
+              </div>
+            </div>
           </Modal>
         )}
       </main>

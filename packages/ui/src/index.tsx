@@ -1,11 +1,22 @@
 import React, { useState, useEffect } from 'react';
 
 // ==========================================
-// BUTTON (shadcn-compatible styling)
+// ODIAMART BRAND CONSTANTS & DESIGN TOKENS
+// ==========================================
+export const BRAND_COLORS = {
+  forestGreen: '#14533D',
+  freshGreen: '#55B86A',
+  saffron: '#F4A340',
+  white: '#FFFFFF',
+  charcoal: '#252B29',
+} as const;
+
+// ==========================================
+// BUTTON (shadcn & accessible design)
 // ==========================================
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'saffron' | 'outline' | 'ghost' | 'danger';
-  size?: 'sm' | 'md' | 'lg';
+  variant?: 'primary' | 'secondary' | 'saffron' | 'accent' | 'outline' | 'ghost' | 'danger';
+  size?: 'sm' | 'md' | 'lg' | 'icon';
   isLoading?: boolean;
 }
 
@@ -19,36 +30,50 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]';
+    'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] cursor-pointer';
 
   const variants = {
-    primary: 'bg-[#14533D] text-white hover:bg-[#0f3e2e] focus:ring-[#14533D] shadow-sm',
-    secondary: 'bg-[#55B86A] text-white hover:bg-[#469e57] focus:ring-[#55B86A] shadow-sm',
-    saffron: 'bg-[#F4A340] text-[#252B29] font-bold hover:bg-[#e29330] focus:ring-[#F4A340] shadow-sm',
-    outline: 'border border-gray-300 text-[#252B29] bg-white hover:bg-gray-50 focus:ring-[#14533D]',
-    ghost: 'text-[#252B29] hover:bg-gray-100 focus:ring-gray-300',
-    danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-600 shadow-sm',
+    primary:
+      'bg-[#14533D] text-white hover:bg-[#0f3e2e] focus-visible:ring-[#14533D] shadow-sm hover:shadow active:bg-[#0b2f23]',
+    secondary:
+      'bg-[#55B86A] text-white hover:bg-[#469e57] focus-visible:ring-[#55B86A] shadow-sm hover:shadow active:bg-[#3d8c4c]',
+    saffron:
+      'bg-[#F4A340] text-[#252B29] font-bold hover:bg-[#e29330] focus-visible:ring-[#F4A340] shadow-sm hover:shadow active:bg-[#d48525]',
+    accent:
+      'bg-[#F4A340] text-[#252B29] font-bold hover:bg-[#e29330] focus-visible:ring-[#F4A340] shadow-sm hover:shadow',
+    outline:
+      'border border-gray-300 text-[#252B29] bg-white hover:bg-gray-50 hover:border-gray-400 focus-visible:ring-[#14533D]',
+    ghost:
+      'text-[#252B29] hover:bg-gray-100 hover:text-[#14533D] focus-visible:ring-gray-300',
+    danger:
+      'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600 shadow-sm hover:shadow active:bg-red-800',
   };
 
   const sizes = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2 text-sm',
-    lg: 'px-6 py-3 text-base',
+    sm: 'px-3 py-1.5 text-xs gap-1.5',
+    md: 'px-4 py-2.5 text-sm gap-2',
+    lg: 'px-6 py-3.5 text-base gap-2.5 font-semibold',
+    icon: 'p-2.5 text-sm aspect-square',
   };
 
   return (
     <button
       className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || isLoading}
+      aria-busy={isLoading}
       {...props}
     >
       {isLoading ? (
         <span className="inline-flex items-center gap-2">
-          <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+          <svg className="animate-spin h-4 w-4 text-current" viewBox="0 0 24 24" fill="none">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+            />
           </svg>
-          Loading...
+          <span>Loading...</span>
         </span>
       ) : (
         children
@@ -65,7 +90,9 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
   className = '',
 }) => {
   return (
-    <div className={`bg-white rounded-xl border border-gray-200/80 shadow-sm p-5 ${className}`}>
+    <div
+      className={`bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md transition-shadow duration-200 p-5 ${className}`}
+    >
       {children}
     </div>
   );
@@ -74,17 +101,19 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
 export const CardHeader: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
-}) => <div className={`flex flex-col space-y-1.5 pb-4 border-b border-gray-100 ${className}`}>{children}</div>;
+}) => (
+  <div className={`flex flex-col space-y-1.5 pb-4 border-b border-gray-100 ${className}`}>{children}</div>
+);
 
 export const CardTitle: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
-}) => <h3 className={`text-lg font-bold text-[#252B29] leading-tight ${className}`}>{children}</h3>;
+}) => <h3 className={`text-lg font-bold text-[#252B29] tracking-tight leading-tight ${className}`}>{children}</h3>;
 
 export const CardDescription: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
-}) => <p className={`text-xs text-gray-500 mt-1 ${className}`}>{children}</p>;
+}) => <p className={`text-xs text-gray-500 mt-1 leading-relaxed ${className}`}>{children}</p>;
 
 export const CardContent: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
@@ -104,37 +133,70 @@ export const Badge: React.FC<{
     | 'rejected'
     | 'suspended'
     | 'quick_delivery'
+    | 'in_stock'
+    | 'low_stock'
+    | 'out_of_stock'
     | string;
   children?: React.ReactNode;
   className?: string;
 }> = ({ status, children, className = '' }) => {
   const styles: Record<string, string> = {
-    approved: 'bg-green-100 text-[#14533D] border-green-200 font-semibold',
-    verified: 'bg-green-100 text-[#14533D] border-green-200 font-semibold',
-    under_review: 'bg-blue-100 text-blue-900 border-blue-200 font-semibold',
-    pending: 'bg-yellow-100 text-yellow-900 border-yellow-200 font-semibold',
-    pending_verification: 'bg-yellow-100 text-yellow-900 border-yellow-200 font-semibold',
-    rejected: 'bg-red-100 text-red-800 border-red-200 font-semibold',
-    suspended: 'bg-orange-100 text-orange-900 border-orange-200 font-semibold',
-    quick_delivery: 'bg-[#F4A340]/20 text-[#252B29] font-bold border-[#F4A340]/40',
+    approved: 'bg-emerald-50 text-[#14533D] border-emerald-200 font-semibold',
+    verified: 'bg-emerald-50 text-[#14533D] border-emerald-200 font-semibold',
+    under_review: 'bg-blue-50 text-blue-900 border-blue-200 font-semibold',
+    pending: 'bg-amber-50 text-amber-900 border-amber-200 font-semibold',
+    pending_verification: 'bg-amber-50 text-amber-900 border-amber-200 font-semibold',
+    rejected: 'bg-rose-50 text-rose-800 border-rose-200 font-semibold',
+    suspended: 'bg-orange-50 text-orange-900 border-orange-200 font-semibold',
+    quick_delivery: 'bg-[#F4A340]/15 text-[#252B29] font-bold border-[#F4A340]/40',
+    in_stock: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-medium',
+    low_stock: 'bg-amber-50 text-amber-800 border-amber-200 font-medium',
+    out_of_stock: 'bg-rose-50 text-rose-800 border-rose-200 font-medium',
+    placed: 'bg-blue-50 text-blue-800 border-blue-200 font-semibold',
+    confirmed: 'bg-emerald-50 text-[#14533D] border-emerald-200 font-semibold',
+    accepted: 'bg-emerald-50 text-[#14533D] border-emerald-200 font-semibold',
+    picking: 'bg-amber-50 text-amber-900 border-amber-200 font-semibold',
+    packed: 'bg-[#F4A340]/15 text-[#252B29] border-[#F4A340]/40 font-semibold',
+    rider_assigned: 'bg-blue-50 text-blue-900 border-blue-200 font-semibold',
+    picked_up: 'bg-emerald-50 text-[#14533D] border-emerald-200 font-semibold',
+    out_for_delivery: 'bg-[#55B86A]/15 text-[#14533D] border-[#55B86A]/40 font-bold',
+    delivered: 'bg-emerald-100 text-[#14533D] border-emerald-300 font-bold',
+    cancelled: 'bg-rose-50 text-rose-800 border-rose-200 font-semibold',
+    pending_payment: 'bg-amber-50 text-amber-900 border-amber-200 font-semibold',
+    payment_failed: 'bg-rose-50 text-rose-800 border-rose-200 font-semibold',
   };
 
   const defaultText: Record<string, string> = {
-    approved: '✓ Approved Supermarket',
-    verified: '✓ Verified Supermarket',
-    under_review: '🔍 Under Review',
-    pending: '⏳ Pending Verification',
-    pending_verification: '⏳ Pending Verification',
-    rejected: '✕ Application Rejected',
-    suspended: '⏸ Suspended',
-    quick_delivery: '⚡ 20–45 Mins Delivery',
+    approved: '✓ Verified Store',
+    verified: '✓ Verified Store',
+    under_review: 'Under Review',
+    pending: 'Waiting for Approval',
+    pending_verification: 'Waiting for Approval',
+    rejected: 'Not Approved',
+    suspended: 'Paused',
+    quick_delivery: '⚡ 20–45 Min Delivery',
+    in_stock: 'Available',
+    low_stock: 'Few Left',
+    out_of_stock: 'Out of Stock',
+    placed: 'Order Received',
+    confirmed: 'Confirmed',
+    accepted: 'Store Accepted',
+    picking: 'Packing Items',
+    packed: 'Packed & Ready',
+    rider_assigned: 'Rider Assigned',
+    picked_up: 'Picked Up',
+    out_for_delivery: 'On the Way',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled',
+    pending_payment: 'Waiting for Payment',
+    payment_failed: 'Payment Failed',
   };
 
   const styleClass = status && styles[status] ? styles[status] : 'bg-gray-100 text-gray-800 border-gray-200';
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs border ${styleClass} ${className}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs border ${styleClass} ${className}`}
     >
       {children || (status && defaultText[status] ? defaultText[status] : status)}
     </span>
@@ -142,31 +204,325 @@ export const Badge: React.FC<{
 };
 
 // ==========================================
-// INPUT & LABEL
+// INPUT & FORM CONTROLS
 // ==========================================
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
+  helperText?: string;
+  icon?: React.ReactNode;
 }
 
-export const Input: React.FC<InputProps> = ({ label, error, className = '', id, ...props }) => {
+export const Input: React.FC<InputProps> = ({
+  label,
+  error,
+  helperText,
+  icon,
+  className = '',
+  id,
+  ...props
+}) => {
   const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
   return (
-    <div className="w-full space-y-1">
+    <div className="w-full space-y-1.5 text-left">
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
+        <label htmlFor={inputId} className="block text-xs font-semibold text-gray-700 tracking-wide">
           {label}
         </label>
       )}
-      <input
-        id={inputId}
-        className={`w-full px-3.5 py-2 text-sm bg-white border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#14533D] focus:border-transparent transition ${
-          error ? 'border-red-500 focus:ring-red-500' : ''
-        } ${className}`}
-        {...props}
-      />
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      <div className="relative">
+        {icon && (
+          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
+            {icon}
+          </div>
+        )}
+        <input
+          id={inputId}
+          className={`w-full px-3.5 py-2.5 text-sm bg-white border border-gray-300 rounded-xl shadow-xs placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#14533D] focus:border-transparent transition-all ${
+            icon ? 'pl-10' : ''
+          } ${error ? 'border-red-500 focus:ring-red-500' : ''} ${className}`}
+          aria-invalid={Boolean(error)}
+          {...props}
+        />
+      </div>
+      {error && <p className="text-xs text-red-600 mt-1 font-medium">{error}</p>}
+      {!error && helperText && <p className="text-xs text-gray-400 mt-1">{helperText}</p>}
+    </div>
+  );
+};
+
+// ==========================================
+// SKELETON LOADERS
+// ==========================================
+export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => {
+  return <div className={`animate-pulse bg-gray-200/80 rounded-lg ${className}`} aria-hidden="true" />;
+};
+
+export const ProductCardSkeleton: React.FC = () => {
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200/80 p-4 flex flex-col justify-between space-y-3">
+      <Skeleton className="w-full aspect-square rounded-xl" />
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-1/3" />
+        <Skeleton className="h-4 w-4/5" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+      <div className="pt-2 flex items-center justify-between border-t border-gray-100">
+        <Skeleton className="h-5 w-16" />
+        <Skeleton className="h-8 w-20 rounded-xl" />
+      </div>
+    </div>
+  );
+};
+
+export const TableSkeleton: React.FC<{ rows?: number; cols?: number }> = ({ rows = 5, cols = 4 }) => {
+  return (
+    <div className="w-full space-y-2 animate-pulse">
+      <div className="h-10 bg-gray-100 rounded-xl w-full" />
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex gap-4 p-3 bg-white border border-gray-100 rounded-xl items-center">
+          {Array.from({ length: cols }).map((_, j) => (
+            <Skeleton key={j} className="h-4 flex-1" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// ==========================================
+// EMPTY STATE
+// ==========================================
+export interface EmptyStateProps {
+  icon?: React.ReactNode;
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  className?: string;
+}
+
+export const EmptyState: React.FC<EmptyStateProps> = ({
+  icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+  className = '',
+}) => {
+  return (
+    <div className={`flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto ${className}`}>
+      <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-[#14533D] flex items-center justify-center text-3xl mb-4 shadow-xs">
+        {icon || '🛒'}
+      </div>
+      <h3 className="text-lg font-bold text-[#252B29]">{title}</h3>
+      <p className="text-xs text-gray-500 mt-1.5 leading-relaxed max-w-sm">{description}</p>
+      {actionLabel && onAction && (
+        <Button variant="primary" size="sm" className="mt-5" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+// ==========================================
+// ERROR MESSAGE / BANNER
+// ==========================================
+export const ErrorMessage: React.FC<{
+  title?: string;
+  message: string;
+  onRetry?: () => void;
+  className?: string;
+}> = ({ title = 'Something went wrong', message, onRetry, className = '' }) => {
+  return (
+    <div
+      role="alert"
+      className={`p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 flex items-start gap-3 text-sm ${className}`}
+    >
+      <span className="text-xl shrink-0">⚠️</span>
+      <div className="flex-1">
+        <h4 className="font-bold text-rose-900 leading-tight">{title}</h4>
+        <p className="text-xs text-rose-800 mt-1 leading-relaxed">{message}</p>
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            className="mt-2 text-xs font-bold text-[#14533D] hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            🔄 Try again
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// TABS NAVIGATION COMPONENT
+// ==========================================
+export interface TabItem {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  badge?: number | string;
+}
+
+export const Tabs: React.FC<{
+  tabs: TabItem[];
+  activeId: string;
+  onChange: (id: string) => void;
+  className?: string;
+}> = ({ tabs, activeId, onChange, className = '' }) => {
+  return (
+    <div className={`flex border-b border-gray-200 overflow-x-auto scrollbar-none gap-1 ${className}`}>
+      {tabs.map((tab) => {
+        const isActive = tab.id === activeId;
+        return (
+          <button
+            key={tab.id}
+            onClick={() => onChange(tab.id)}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap transition-all cursor-pointer ${
+              isActive
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            {tab.icon && <span>{tab.icon}</span>}
+            <span>{tab.label}</span>
+            {tab.badge !== undefined && (
+              <span
+                className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  isActive ? 'bg-[#14533D] text-white' : 'bg-gray-100 text-gray-600'
+                }`}
+              >
+                {tab.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+// ==========================================
+// DATA TABLE COMPONENTS
+// ==========================================
+export const Table: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => (
+  <div className={`overflow-x-auto rounded-2xl border border-gray-200 shadow-xs bg-white ${className}`}>
+    <table className="w-full text-left border-collapse text-sm">{children}</table>
+  </div>
+);
+
+export const TableHeader: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <thead className={`bg-gray-50/80 text-xs font-semibold text-gray-600 uppercase border-b border-gray-200 ${className}`}>{children}</thead>;
+
+export const TableBody: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <tbody className={`divide-y divide-gray-100 ${className}`}>{children}</tbody>;
+
+export const TableRow: React.FC<{ children: React.ReactNode; className?: string; onClick?: () => void }> = ({
+  children,
+  className = '',
+  onClick,
+}) => (
+  <tr
+    onClick={onClick}
+    className={`hover:bg-gray-50/70 transition-colors ${onClick ? 'cursor-pointer' : ''} ${className}`}
+  >
+    {children}
+  </tr>
+);
+
+export const TableHead: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <th className={`px-4 py-3 font-semibold text-gray-700 ${className}`}>{children}</th>;
+
+export const TableCell: React.FC<{ children: React.ReactNode; className?: string }> = ({
+  children,
+  className = '',
+}) => <td className={`px-4 py-3 text-gray-700 align-middle ${className}`}>{children}</td>;
+
+// ==========================================
+// KPI STAT CARD
+// ==========================================
+export const KpiCard: React.FC<{
+  title: string;
+  value: string | number;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  trend?: { direction: 'up' | 'down'; label: string };
+  className?: string;
+}> = ({ title, value, subtitle, icon, trend, className = '' }) => {
+  return (
+    <Card className={`p-5 flex items-center justify-between ${className}`}>
+      <div>
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{title}</p>
+        <p className="text-2xl font-black text-[#252B29] mt-1 tracking-tight">{value}</p>
+        {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+        {trend && (
+          <div className="flex items-center gap-1 mt-2 text-xs font-semibold">
+            <span className={trend.direction === 'up' ? 'text-emerald-600' : 'text-rose-600'}>
+              {trend.direction === 'up' ? '↑' : '↓'} {trend.label}
+            </span>
+          </div>
+        )}
+      </div>
+      {icon && (
+        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#14533D] flex items-center justify-center text-xl shrink-0">
+          {icon}
+        </div>
+      )}
+    </Card>
+  );
+};
+
+// ==========================================
+// POS TOUCHPAD & NUMERIC KEYPAD
+// ==========================================
+export const PosKeypad: React.FC<{
+  onKeyPress: (key: string) => void;
+  onClear: () => void;
+  onSubmit: () => void;
+  submitLabel?: string;
+  className?: string;
+}> = ({ onKeyPress, onClear, onSubmit, submitLabel = 'Enter / Pay', className = '' }) => {
+  const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '00', '.'];
+
+  return (
+    <div className={`grid grid-cols-3 gap-2 p-3 bg-gray-50 rounded-2xl border border-gray-200 select-none ${className}`}>
+      {keys.map((k) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => onKeyPress(k)}
+          className="h-14 rounded-xl bg-white border border-gray-200 text-lg font-black text-[#252B29] shadow-xs hover:bg-gray-100 active:scale-95 transition cursor-pointer flex items-center justify-center"
+        >
+          {k}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={onClear}
+        className="h-14 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold shadow-xs hover:bg-rose-100 active:scale-95 transition cursor-pointer flex items-center justify-center"
+      >
+        Clear
+      </button>
+      <button
+        type="button"
+        onClick={onSubmit}
+        className="col-span-2 h-14 rounded-xl bg-[#14533D] text-white text-base font-black shadow-md hover:bg-[#0f3e2e] active:scale-95 transition cursor-pointer flex items-center justify-center"
+      >
+        {submitLabel}
+      </button>
     </div>
   );
 };
@@ -182,15 +538,15 @@ export const Alert: React.FC<{
 }> = ({ type = 'info', title, children, className = '' }) => {
   const types = {
     info: 'bg-blue-50 border-blue-200 text-blue-900',
-    warning: 'bg-yellow-50 border-yellow-200 text-yellow-900',
-    success: 'bg-green-50 border-green-200 text-green-900',
-    danger: 'bg-red-50 border-red-200 text-red-900',
+    warning: 'bg-amber-50 border-amber-200 text-amber-900',
+    success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+    danger: 'bg-rose-50 border-rose-200 text-rose-900',
   };
 
   return (
-    <div className={`p-4 rounded-xl border text-sm ${types[type]} ${className}`}>
+    <div className={`p-4 rounded-2xl border text-sm ${types[type]} ${className}`}>
       {title && <h5 className="font-bold mb-1">{title}</h5>}
-      <div>{children}</div>
+      <div className="leading-relaxed">{children}</div>
     </div>
   );
 };
@@ -216,13 +572,18 @@ export const Modal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 flex items-center justify-center p-4">
-      <div className={`bg-white rounded-2xl shadow-2xl w-full ${maxWidths[maxWidth]} overflow-hidden animate-in fade-in zoom-in-95 duration-150`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h3 className="font-bold text-lg text-[#252B29]">{title}</h3>
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        className={`bg-white rounded-3xl shadow-2xl w-full ${maxWidths[maxWidth]} overflow-hidden animate-in fade-in zoom-in-95 duration-150 border border-gray-100`}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-gray-100">
+          <h3 className="font-bold text-lg text-[#252B29] tracking-tight">{title}</h3>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 rounded-lg p-1 text-lg font-bold"
+            className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl p-1.5 text-lg font-bold transition cursor-pointer"
+            aria-label="Close modal"
           >
             ✕
           </button>
@@ -248,11 +609,11 @@ export const VerificationBanner: React.FC<{
 
   if (status === 'under_review') {
     return (
-      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-3">
-        <span className="text-xl">🔍</span>
+      <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 flex items-start gap-3">
+        <span className="text-xl shrink-0">🔍</span>
         <div>
           <h4 className="font-bold text-sm">Supermarket Application Under Review</h4>
-          <p className="text-xs text-blue-800 mt-0.5">
+          <p className="text-xs text-blue-800 mt-0.5 leading-relaxed">
             OdiaMart compliance administrators are currently reviewing your FSSAI licence, PAN, and GST registration. Once approved, your branches will be authorized to receive customer grocery orders.
           </p>
         </div>
@@ -262,20 +623,20 @@ export const VerificationBanner: React.FC<{
 
   if (status === 'suspended') {
     return (
-      <div className="p-4 rounded-xl bg-orange-50 border border-orange-200 text-orange-950 flex items-start gap-3">
-        <span className="text-xl">⏸️</span>
+      <div className="p-4 rounded-2xl bg-orange-50 border border-orange-200 text-orange-950 flex items-start gap-3">
+        <span className="text-xl shrink-0">⏸️</span>
         <div>
           <h4 className="font-bold text-sm">Supermarket Operations Suspended</h4>
-          <p className="text-xs text-orange-900 mt-0.5">
+          <p className="text-xs text-orange-900 mt-0.5 leading-relaxed">
             Your supermarket has been temporarily suspended by OdiaMart operations. Customer ordering is paused across all branches.
           </p>
           {suspendedReason && (
-            <p className="text-xs font-medium text-orange-950 mt-1 bg-white/60 p-2 rounded border border-orange-300">
+            <p className="text-xs font-medium text-orange-950 mt-1 bg-white/60 p-2 rounded-xl border border-orange-300">
               <strong>Reason:</strong> {suspendedReason}
             </p>
           )}
           {onContactSupport && (
-            <button onClick={onContactSupport} className="text-xs font-bold text-[#14533D] underline mt-2 block">
+            <button onClick={onContactSupport} className="text-xs font-bold text-[#14533D] underline mt-2 block cursor-pointer">
               Contact Marketplace Operations
             </button>
           )}
@@ -286,15 +647,15 @@ export const VerificationBanner: React.FC<{
 
   if (status === 'rejected') {
     return (
-      <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-950 flex items-start gap-3">
-        <span className="text-xl">✕</span>
+      <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 flex items-start gap-3">
+        <span className="text-xl shrink-0">✕</span>
         <div>
           <h4 className="font-bold text-sm">Supermarket Application Rejected</h4>
-          <p className="text-xs text-red-900 mt-0.5">
+          <p className="text-xs text-rose-900 mt-0.5 leading-relaxed">
             Your application was rejected during compliance verification.
           </p>
           {rejectionReason && (
-            <p className="text-xs font-medium text-red-950 mt-1 bg-white/60 p-2 rounded border border-red-300">
+            <p className="text-xs font-medium text-rose-950 mt-1 bg-white/60 p-2 rounded-xl border border-rose-300">
               <strong>Reason:</strong> {rejectionReason}
             </p>
           )}
@@ -304,11 +665,11 @@ export const VerificationBanner: React.FC<{
   }
 
   return (
-    <div className="p-4 rounded-xl bg-yellow-50 border border-yellow-200 text-yellow-950 flex items-start gap-3">
-      <span className="text-xl">⏳</span>
+    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-3">
+      <span className="text-xl shrink-0">⏳</span>
       <div>
         <h4 className="font-bold text-sm">Supermarket Verification Pending</h4>
-        <p className="text-xs text-yellow-900 mt-0.5">
+        <p className="text-xs text-amber-900 mt-0.5 leading-relaxed">
           Your supermarket registration and compliance documents have been submitted. Our team in Bhubaneswar is reviewing your details (Target SLA: 24 hours).
         </p>
       </div>
@@ -328,7 +689,7 @@ export const UnauthorizedScreen: React.FC<{
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <Card className="max-w-md w-full text-center shadow-xl border-t-4 border-t-red-600 p-8">
-        <div className="w-16 h-16 bg-red-100 rounded-full mx-auto flex items-center justify-center text-red-600 text-2xl font-bold mb-4">
+        <div className="w-16 h-16 bg-red-100 rounded-2xl mx-auto flex items-center justify-center text-red-600 text-2xl font-bold mb-4">
           🛡️
         </div>
         <h2 className="text-2xl font-black text-[#252B29]">403 Access Denied</h2>
@@ -336,7 +697,7 @@ export const UnauthorizedScreen: React.FC<{
           Your current account does not have sufficient role permissions to access this portal.
         </p>
 
-        <div className="bg-gray-50 p-3 rounded-lg my-4 text-xs font-mono space-y-1 text-left border">
+        <div className="bg-gray-50 p-3.5 rounded-xl my-4 text-xs font-mono space-y-1 text-left border border-gray-200">
           <div>Your Active Role: <span className="font-bold text-red-600">{userRole || 'customer'}</span></div>
           {requiredRole && <div>Required Role: <span className="font-bold text-[#14533D]">{requiredRole}</span></div>}
         </div>
@@ -423,7 +784,7 @@ export const OtpVerificationCard: React.FC<{
         </p>
 
         {devOtp && (
-          <div className="mt-2 bg-yellow-50 border border-yellow-200 text-yellow-800 text-xs px-3 py-1.5 rounded-lg inline-block font-mono">
+          <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-1.5 rounded-xl inline-block font-mono">
             ⚡ Dev Mode OTP: <strong>{devOtp}</strong>
           </div>
         )}
@@ -447,13 +808,13 @@ export const OtpVerificationCard: React.FC<{
           Verify & Continue
         </Button>
 
-        <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t">
+        <div className="flex items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
           <span>Didn't receive code?</span>
           <button
             type="button"
             onClick={handleResend}
             disabled={cooldown > 0 || isLoading}
-            className={`font-semibold transition ${
+            className={`font-semibold transition cursor-pointer ${
               cooldown > 0 ? 'text-gray-400 cursor-not-allowed' : 'text-[#14533D] hover:underline'
             }`}
           >
@@ -483,40 +844,40 @@ export const Navbar: React.FC<{
   onOpenProfile?: () => void;
 }> = ({ appName, user, locale = 'en', onLanguageToggle, onLogout, onOpenProfile }) => {
   return (
-    <header className="bg-[#14533D] text-white shadow-md sticky top-0 z-40">
+    <header className="bg-[#14533D] text-white shadow-md sticky top-0 z-40 backdrop-blur-xs bg-opacity-98">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#55B86A] flex items-center justify-center font-black text-xl text-white shadow-inner">
+          <div className="w-9 h-9 rounded-xl bg-[#55B86A] flex items-center justify-center font-black text-xl text-white shadow-xs">
             ଓ
           </div>
           <div>
-            <span className="font-bold text-lg tracking-tight">OdiaMart</span>
-            <span className="ml-2 text-xs uppercase px-2 py-0.5 rounded bg-[#F4A340] text-[#252B29] font-bold">
+            <span className="font-extrabold text-lg tracking-tight">OdiaMart</span>
+            <span className="ml-2 text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full bg-[#F4A340] text-[#252B29] font-black">
               {appName}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-3 text-sm">
           {onLanguageToggle && (
             <button
               onClick={onLanguageToggle}
-              className="px-2.5 py-1 rounded border border-white/20 hover:bg-white/10 text-xs transition font-semibold"
+              className="px-2.5 py-1 rounded-xl border border-white/25 hover:bg-white/10 text-xs transition font-semibold cursor-pointer"
             >
               🌐 {locale === 'en' ? 'ଓଡ଼ିଆ' : 'English'}
             </button>
           )}
 
           {user && (
-            <div className="flex items-center gap-3 border-l border-white/20 pl-4">
+            <div className="flex items-center gap-3 border-l border-white/20 pl-3">
               <div className="text-right cursor-pointer" onClick={onOpenProfile}>
-                <div className="font-medium text-xs leading-none hover:underline">{user.name}</div>
-                <div className="text-[10px] text-gray-300 capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
+                <div className="font-semibold text-xs leading-none hover:underline">{user.name}</div>
+                <div className="text-[10px] text-emerald-200 capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
               </div>
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className="text-xs bg-red-600/80 hover:bg-red-600 px-2.5 py-1 rounded transition font-medium"
+                  className="text-xs bg-red-600/90 hover:bg-red-600 px-2.5 py-1 rounded-xl transition font-medium cursor-pointer"
                 >
                   Logout
                 </button>
@@ -530,7 +891,7 @@ export const Navbar: React.FC<{
 };
 
 // ==========================================
-// PRODUCT CARD (Phase 4: Bilingual Grocery Card)
+// PRODUCT CARD (Bilingual Grocery Card)
 // ==========================================
 export interface ProductCardProps {
   id: string | number;
@@ -550,8 +911,11 @@ export interface ProductCardProps {
   storeName?: string;
   variants?: Array<{ id: number | string; name: string; nameOr?: string | null; mrp: number | string }>;
   selectedVariantId?: number | string;
+  quantityInCart?: number;
   onSelectVariant?: (variantId: number | string) => void;
   onAddToCart?: () => void;
+  onIncrement?: () => void;
+  onDecrement?: () => void;
   onEdit?: () => void;
   actionLabel?: string;
   locale?: 'en' | 'or';
@@ -575,8 +939,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   storeName,
   variants = [],
   selectedVariantId,
+  quantityInCart = 0,
   onSelectVariant,
   onAddToCart,
+  onIncrement,
+  onDecrement,
   onEdit,
   actionLabel = 'Add',
   locale = 'en',
@@ -597,12 +964,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   return (
     <div
-      className={`bg-white rounded-xl border border-gray-200 hover:border-[#14533D]/40 transition-all duration-200 hover:shadow-md flex flex-col justify-between overflow-hidden group ${
-        isOutOfStock ? 'opacity-75' : ''
+      className={`bg-white rounded-2xl border border-gray-200/90 hover:border-[#14533D]/50 transition-all duration-200 hover:shadow-md flex flex-col justify-between overflow-hidden group select-none ${
+        isOutOfStock ? 'opacity-70' : ''
       } ${className}`}
     >
       {/* Product Image & Badges */}
-      <div className="relative aspect-square w-full bg-gray-50 flex items-center justify-center p-3 overflow-hidden">
+      <div className="relative aspect-square w-full bg-gray-50/80 flex items-center justify-center p-3 overflow-hidden">
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -618,14 +985,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         {/* Top Floating Badges */}
-        <div className="absolute top-2 left-2 flex flex-col gap-1 items-start">
+        <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10">
           {discount > 0 && !isOutOfStock && (
-            <span className="bg-[#14533D] text-white text-[10px] font-black px-2 py-0.5 rounded shadow">
+            <span className="bg-[#F4A340] text-[#252B29] text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
               {discount}% OFF
             </span>
           )}
           {isWeightBased && (
-            <span className="bg-emerald-100 text-[#14533D] text-[9px] font-bold px-1.5 py-0.5 rounded border border-emerald-300">
+            <span className="bg-emerald-100 text-[#14533D] text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-emerald-300">
               ⚖️ By Weight
             </span>
           )}
@@ -633,15 +1000,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
         {/* Stock Status Badge */}
         {isOutOfStock && (
-          <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center">
-            <span className="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded shadow">
+          <div className="absolute inset-0 bg-white/80 backdrop-blur-[1px] flex items-center justify-center z-20">
+            <span className="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-xl shadow-sm">
               Out of Stock
             </span>
           </div>
         )}
 
         {stockStatus === 'low_stock' && !isOutOfStock && (
-          <span className="absolute bottom-2 left-2 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
+          <span className="absolute bottom-2 left-2 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow-xs">
             Only few left
           </span>
         )}
@@ -656,7 +1023,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               {brand || category || 'Grocery'}
             </span>
             {storeName && (
-              <span className="text-[9px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded truncate max-w-[100px]">
+              <span className="text-[9px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md truncate max-w-[100px]">
                 {storeName}
               </span>
             )}
@@ -686,7 +1053,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   key={v.id}
                   type="button"
                   onClick={() => onSelectVariant && onSelectVariant(v.id)}
-                  className={`text-[10px] px-2 py-0.5 rounded border transition ${
+                  className={`text-[10px] px-2 py-0.5 rounded-lg border transition cursor-pointer ${
                     selectedVariantId === v.id
                       ? 'border-[#14533D] bg-[#14533D] text-white font-bold'
                       : 'border-gray-200 text-gray-700 hover:border-gray-300'
@@ -720,6 +1087,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             >
               Edit Price
             </Button>
+          ) : quantityInCart > 0 ? (
+            <div className="flex items-center gap-1.5 bg-[#14533D] text-white rounded-xl px-1.5 py-1 shadow-sm">
+              <button
+                type="button"
+                onClick={onDecrement}
+                className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer"
+                aria-label="Decrease quantity"
+              >
+                -
+              </button>
+              <span className="text-xs font-bold px-1 min-w-[16px] text-center">{quantityInCart}</span>
+              <button
+                type="button"
+                onClick={onIncrement}
+                className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer"
+                aria-label="Increase quantity"
+              >
+                +
+              </button>
+            </div>
           ) : (
             <Button
               type="button"
@@ -727,12 +1114,65 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               size="sm"
               disabled={isOutOfStock}
               onClick={onAddToCart}
-              className="text-xs px-3 py-1 font-bold shadow-sm"
+              className="text-xs px-3.5 py-1.5 font-bold shadow-xs hover:shadow"
             >
               + {actionLabel}
             </Button>
           )}
         </div>
+      </div>
+    </div>
+  );
+};
+
+// ==========================================
+// INLINE TOAST NOTIFICATION (Non-Blocking)
+// ==========================================
+export interface ToastNotice {
+  id?: string | number;
+  type: 'success' | 'error' | 'info';
+  message: string;
+}
+
+export const StatusToast: React.FC<{
+  toast: ToastNotice | null;
+  onDismiss: () => void;
+}> = ({ toast, onDismiss }) => {
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(onDismiss, 4500);
+    return () => clearTimeout(timer);
+  }, [toast, onDismiss]);
+
+  if (!toast) return null;
+
+  const tone =
+    toast.type === 'success'
+      ? 'bg-[#14533D] text-white border-[#55B86A]'
+      : toast.type === 'error'
+      ? 'bg-rose-700 text-white border-rose-400'
+      : 'bg-[#252B29] text-white border-gray-600';
+
+  const icon = toast.type === 'success' ? '✓' : toast.type === 'error' ? '!' : 'i';
+
+  return (
+    <div className="fixed top-4 right-4 left-4 sm:left-auto sm:max-w-sm z-50 animate-in fade-in">
+      <div
+        role="status"
+        className={`flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border ${tone}`}
+      >
+        <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center font-black text-xs shrink-0">
+          {icon}
+        </span>
+        <p className="text-xs sm:text-sm font-medium flex-1 leading-snug">{toast.message}</p>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="text-white/75 hover:text-white text-sm font-bold px-1 cursor-pointer"
+          aria-label="Close message"
+        >
+          ✕
+        </button>
       </div>
     </div>
   );

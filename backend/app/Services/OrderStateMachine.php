@@ -15,6 +15,7 @@ class OrderStateMachine
      * Strict state transition matrix.
      */
     public const TRANSITIONS = [
+        'placed' => ['confirmed', 'accepted', 'rejected', 'cancelled'],
         'pending_payment' => ['confirmed', 'payment_failed', 'cancelled'],
         'confirmed' => ['accepted', 'rejected', 'cancelled'],
         'accepted' => ['picking', 'cancelled'],
@@ -107,6 +108,51 @@ class OrderStateMachine
 
             $order->update($updateData);
 
+            // Commit stock on successful delivery
+            if ($toStatus === 'delivered') {
+                $order->loadMissing('items.storeProduct');
+                foreach ($order->items as $item) {
+                    if ($item->storeProduct) {
+                        $qty = (float)$item->quantity;
+                        $sp = $item->storeProduct;
+
+                        // Deduct physical stock
+                        $sp->decrement('physical_stock', $qty);
+
+                        // Deduct reserved stock
+                        $reserved = (float)$sp->reserved_stock;
+                        if ($reserved > 0) {
+                            $sp->decrement('reserved_stock', min($qty, $reserved));
+                        }
+
+                        // Update availability & status
+                        $available = (float)$sp->physical_stock - (float)$sp->reserved_stock;
+                        if ($available <= 0) {
+                            $sp->update(['stock_status' => 'out_of_stock', 'is_available' => false]);
+                        } elseif ($available <= (float)$sp->low_stock_threshold) {
+                            $sp->update(['stock_status' => 'low_stock']);
+                        }
+                    }
+                }
+
+                // If Cash on Delivery, mark payment as paid upon successful delivery
+                if ($order->payment_method === 'cash_on_delivery' && $order->payment_status !== 'paid') {
+                    $order->update(['payment_status' => 'paid']);
+                }
+
+                // Mark any active stock reservations as committed
+                \App\Models\StockReservation::where('reference_type', 'order')
+                    ->where(function ($q) use ($order) {
+                        $q->where('reference_id', (string)$order->id)
+                          ->orWhere('reference_id', $order->order_number);
+                    })
+                    ->where('status', 'active')
+                    ->update([
+                        'status' => 'committed',
+                        'committed_at' => $now,
+                    ]);
+            }
+
             // Release reserved stock on terminal failure states
             if (in_array($toStatus, ['rejected', 'cancelled', 'payment_failed'])) {
                 $order->loadMissing('items.storeProduct');
@@ -119,6 +165,18 @@ class OrderStateMachine
                         }
                     }
                 }
+
+                // Mark any active stock reservations as released
+                \App\Models\StockReservation::where('reference_type', 'order')
+                    ->where(function ($q) use ($order) {
+                        $q->where('reference_id', (string)$order->id)
+                          ->orWhere('reference_id', $order->order_number);
+                    })
+                    ->where('status', 'active')
+                    ->update([
+                        'status' => 'released',
+                        'released_at' => $now,
+                    ]);
             }
 
             // Create record in order_status_history

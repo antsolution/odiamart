@@ -6,4 +6,15 @@ export default defineConfig({
   server: {
     port: 5175,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'offline-db': ['dexie'],
+          icons: ['lucide-react'],
+        },
+      },
+    },
+  },
 });

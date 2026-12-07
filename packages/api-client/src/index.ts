@@ -415,6 +415,33 @@ export class OdiaMartApiClient {
 
     getInventoryExceptionReports: () =>
       this.request<ApiResponse<any>>('/admin/inventory/exception-reports'),
+
+    getGlobalInventoryProducts: (params?: { store_id?: number | string; stock_status?: string; search?: string; page?: number; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.store_id) query.append('store_id', String(params.store_id));
+      if (params?.stock_status && params.stock_status !== 'all') query.append('stock_status', params.stock_status);
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', String(params.page));
+      if (params?.per_page) query.append('per_page', String(params.per_page));
+      return this.request<ApiResponse<any>>(`/admin/inventory/products?${query.toString()}`);
+    },
+
+    adjustGlobalInventory: (payload: { store_product_id: number; quantity_adjusted: number; adjustment_type: string; reason: string }) =>
+      this.request<ApiResponse<any>>('/admin/inventory/adjust', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+
+    toggleGlobalProductVisibility: (id: number) =>
+      this.request<ApiResponse<any>>(`/admin/inventory/products/${id}/visibility`, {
+        method: 'PATCH',
+      }),
+
+    broadcastCatalogueToStores: (payload: { product_id: number; selling_price: number; mrp: number; initial_stock?: number }) =>
+      this.request<ApiResponse<any>>('/admin/inventory/broadcast', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   };
 
   store = {

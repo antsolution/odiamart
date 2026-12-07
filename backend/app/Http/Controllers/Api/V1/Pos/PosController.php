@@ -25,28 +25,44 @@ class PosController extends Controller
      */
     protected function getActiveStore(Request $request): Store
     {
-        $storeId = $request->header('X-Store-Id') ?? $request->user()->store_id;
+        if ($store = $request->attributes->get('current_store')) {
+            return $store;
+        }
 
-        if ($storeId) {
-            $store = Store::where('uuid', $storeId)->orWhere('id', $storeId)->first();
-            if ($store) {
-                return $store;
+        $user = $request->user();
+
+        // If user is super_admin, allow explicit X-Store-Id or user->store_id
+        if ($user && ($user->isSuperAdmin() || $user->hasRole('super_admin'))) {
+            $storeId = $request->header('X-Store-Id') ?? $user->store_id;
+            if ($storeId) {
+                $store = Store::where('uuid', $storeId)->orWhere('id', $storeId)->first();
+                if ($store) {
+                    return $store;
+                }
             }
+            return Store::firstOrFail();
         }
 
         // Staff assignment lookup
-        $staff = StoreStaff::where('user_id', $request->user()->id)->first();
+        $staff = StoreStaff::where('user_id', $user->id)->first();
         if ($staff && $staff->store) {
             return $staff->store;
         }
 
         // Owner email lookup
-        $store = Store::where('contact_email', $request->user()->email)->first();
+        $store = Store::where('contact_email', $user->email)->first();
         if ($store) {
             return $store;
         }
 
-        return Store::firstOrFail();
+        if ($user->store_id) {
+            $store = Store::find($user->store_id);
+            if ($store) {
+                return $store;
+            }
+        }
+
+        abort(403, 'Unauthorized store access: user is not assigned to this supermarket.');
     }
 
     /**

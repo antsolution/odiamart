@@ -337,11 +337,19 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:catalog.view,inventory.view');
             Route::get('/inventory/exception-reports', [AdminInventoryController::class, 'exceptionReports'])
                 ->middleware('permission:catalog.view,inventory.view');
+            Route::get('/inventory/products', [AdminInventoryController::class, 'products'])
+                ->middleware('permission:catalog.view,inventory.view');
+            Route::post('/inventory/adjust', [AdminInventoryController::class, 'adjust'])
+                ->middleware('permission:inventory.manage,catalog.update');
+            Route::patch('/inventory/products/{id}/visibility', [AdminInventoryController::class, 'toggleVisibility'])
+                ->middleware('permission:inventory.manage,catalog.update');
+            Route::post('/inventory/broadcast', [AdminInventoryController::class, 'broadcastToAllStores'])
+                ->middleware('permission:catalog.create,catalog.update');
         });
 
     // POS Terminal Endpoints (Cashier, Store Owner, Store Manager, Super Admin)
     Route::prefix('pos')
-        ->middleware(['auth:sanctum', 'role:cashier,store_owner,store_manager,super_admin'])
+        ->middleware(['auth:sanctum', 'role:cashier,store_owner,store_manager,super_admin', 'store.access'])
         ->group(function () {
             // Products catalog for Dexie.js offline caching & search
             Route::get('/products', [PosController::class, 'getProducts'])

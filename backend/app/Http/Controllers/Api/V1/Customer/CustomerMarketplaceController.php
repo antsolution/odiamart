@@ -43,7 +43,8 @@ class CustomerMarketplaceController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('city', 'like', "%{$search}%");
+                  ->orWhere('town', 'like', "%{$search}%")
+                  ->orWhere('district', 'like', "%{$search}%");
             });
         }
 
@@ -68,7 +69,9 @@ class CustomerMarketplaceController extends Controller
                         'id' => $b->id,
                         'name' => $b->name,
                         'address_line1' => $b->address_line1,
-                        'city' => $b->city,
+                        'city' => $b->town,
+                        'town' => $b->town,
+                        'district' => $b->district,
                         'pincode' => $b->pincode,
                         'delivery_radius_km' => $b->delivery_radius_km,
                         'is_accepting_orders' => $b->is_accepting_orders,

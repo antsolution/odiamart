@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Card, Button, Badge } from '@odiamart/ui';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Card, Button, Badge, StatusToast, type ToastNotice } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import type { DeliveryPartner, DeliveryAssignment, User } from '@odiamart/types';
 
-type ActiveTab = 'radar' | 'earnings' | 'history' | 'profile';
+type ActiveTab = 'orders' | 'earnings' | 'history' | 'profile';
 
 interface ActiveTaskData {
   assignment: DeliveryAssignment;
@@ -50,14 +50,15 @@ export default function DeliveryApp() {
   const [email, setEmail] = useState('delivery@odiamart.com');
   const [password, setPassword] = useState('Password@123');
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('radar');
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('orders');
   const [language, setLanguage] = useState<'en' | 'or'>('en');
+  const [toast, setToast] = useState<ToastNotice | null>(null);
 
   // Rider live status
   const [isOnline, setIsOnline] = useState(true);
   const [gpsEnabled, setGpsEnabled] = useState(false);
   const [currentCoords, setCurrentCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [batteryLevel, setBatteryLevel] = useState<number | null>(85);
 
   // Active Task
   const [activeTask, setActiveTask] = useState<ActiveTaskData | null>(null);
@@ -70,51 +71,48 @@ export default function DeliveryApp() {
   const [earnings, setEarnings] = useState<EarningsData | null>(null);
   const [history, setHistory] = useState<any[]>([]);
 
-  const locationWatchId = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
-  // Bilingual strings
-  const t = {
-    appTitle: language === 'or' ? 'ଓଡ଼ିଆମାର୍ଟ ଡେଲିଭରୀ' : 'OdiaMart Delivery',
-    tagline: language === 'or' ? 'ରାଇଡର ପାର୍ଟନର ପୋର୍ଟାଲ' : 'Rider Partner Portal',
-    online: language === 'or' ? 'ଅନଲାଇନ୍' : 'ONLINE',
-    offline: language === 'or' ? 'ଅଫଲାଇନ୍' : 'OFFLINE',
-    goOnline: language === 'or' ? 'ଡ୍ୟୁଟି ଆରମ୍ଭ କରନ୍ତୁ' : 'Go Online',
-    goOffline: language === 'or' ? 'ଡ୍ୟୁଟି ବନ୍ଦ କରନ୍ତୁ' : 'Go Offline',
-    radarTab: language === 'or' ? 'ଅର୍ଡର ରାଡାର' : 'Order Radar',
-    earningsTab: language === 'or' ? 'ଆୟ ବିବରଣୀ' : 'Earnings',
-    historyTab: language === 'or' ? 'ଟ୍ରିପ୍ ଇତିହାସ' : 'History',
-    profileTab: language === 'or' ? 'ପ୍ରୋଫାଇଲ୍' : 'Profile',
-    searchingOrders: language === 'or' ? 'ଆଖପାଖ ସୁପରମାର୍କେଟରୁ ଅର୍ଡର ଖୋଜା ଚାଲିଛି...' : 'Searching for orders near Bhubaneswar...',
-    newOffer: language === 'or' ? 'ନୂଆ ଡେଲିଭରୀ ଅନୁରୋଧ!' : 'New Delivery Request!',
-    acceptTask: language === 'or' ? 'ଅର୍ଡର ଗ୍ରହଣ କରନ୍ତୁ' : 'Accept Order',
-    rejectTask: language === 'or' ? 'ଅଗ୍ରାହ୍ୟ କରନ୍ତୁ' : 'Decline',
-    pickupStore: language === 'or' ? 'ଦୋକାନରୁ ଅର୍ଡର ଉଠାନ୍ତୁ' : 'Store Pickup',
-    confirmPickup: language === 'or' ? 'ଅର୍ଡର ପିକଅପ୍ ସୁନିଶ୍ଚିତ କରନ୍ତୁ' : 'Confirm Order Picked Up',
-    dropCustomer: language === 'or' ? 'ଗ୍ରାହକଙ୍କ ଠିକଣାରେ ପହଞ୍ଚାନ୍ତୁ' : 'Customer Dropoff',
-    enterOtp: language === 'or' ? '୪-ଅଙ୍କ ବିଶିଷ୍ଟ ଡେଲିଭରୀ ଓଟିପି ଦିଅନ୍ତୁ' : 'Enter 4-Digit Delivery OTP',
-    verifyOtp: language === 'or' ? 'ଓଟିପି ଯାଞ୍ଚ କରି ଡେଲିଭରୀ ଶେଷ କରନ୍ତୁ' : 'Verify OTP & Complete Delivery',
-    openNavigation: language === 'or' ? 'ମ୍ୟାପ୍ ରାସ୍ତା ଖୋଲନ୍ତୁ' : 'Navigate on Map',
-    todayEarnings: language === 'or' ? 'ଆଜିର ଆୟ' : "Today's Earnings",
-    weekEarnings: language === 'or' ? 'ଚଳିତ ସପ୍ତାହର ଆୟ' : 'This Week',
-    totalTrips: language === 'or' ? 'ମୋଟ ଡେଲିଭରୀ' : 'Total Deliveries',
-    rating: language === 'or' ? 'ରେଟିଂ' : 'Rating',
-    gpsNotice: language === 'or' ? 'ଲାଇଭ୍ ଜିପିଏସ୍ ଟ୍ରାକିଂ ସକ୍ରିୟ ଅଛି' : 'Live GPS tracking active for accurate customer ETA',
-  };
-
-  useEffect(() => {
-    const savedToken = localStorage.getItem('odiamart_token');
-    if (savedToken) {
-      apiClient.setToken(savedToken);
-      apiClient.auth.me().then((res) => {
-        if (res.success && res.data.user) {
-          setUser(res.data.user);
-          loadRiderData();
-        }
-      }).catch(() => {});
-    }
+  const showNotice = useCallback((type: ToastNotice['type'], message: string) => {
+    setToast({ id: Date.now(), type, message });
   }, []);
 
-  const loadRiderData = async () => {
+  // Simple everyday English & Odia labels
+  const t = {
+    appTitle: language === 'or' ? 'ଓଡ଼ିଆମାର୍ଟ ଡେଲିଭରୀ' : 'OdiaMart Delivery',
+    tagline: language === 'or' ? 'ସହଜ ଡେଲିଭରୀ ଆପ୍' : 'Rider Partner App',
+    online: language === 'or' ? 'ଅନଲାଇନ୍' : 'On Duty',
+    offline: language === 'or' ? 'ଅଫଲାଇନ୍' : 'Off Duty',
+    goOnline: language === 'or' ? 'କାମ ଆରମ୍ଭ କରନ୍ତୁ' : 'Start Duty (Go Online)',
+    ordersTab: language === 'or' ? 'ଅର୍ଡର' : 'Orders',
+    earningsTab: language === 'or' ? 'ମୋ ଆୟ' : 'Money',
+    historyTab: language === 'or' ? 'ପୁରୁଣା କାମ' : 'Past Trips',
+    profileTab: language === 'or' ? 'ମୋ ତଥ୍ୟ' : 'My Info',
+    searchingOrders:
+      language === 'or'
+        ? 'ଆପଣ ଅନଲାଇନ୍ ଅଛନ୍ତି — ନୂଆ ଅର୍ଡର ପାଇଁ ଅପେକ୍ଷା...'
+        : 'You are Online — Waiting for Orders',
+    newOffer: language === 'or' ? 'ନୂଆ ଡେଲିଭରୀ ମିଳିଛି!' : 'New Order Nearby!',
+    acceptTask: language === 'or' ? 'ଅର୍ଡର ନିଅନ୍ତୁ' : 'Accept Order',
+    rejectTask: language === 'or' ? 'ଛାଡ଼ି ଦିଅନ୍ତୁ' : 'Skip',
+    pickupStore: language === 'or' ? 'ପଦକ୍ଷେପ ୧: ଦୋକାନରୁ ସାମଗ୍ରୀ ନିଅନ୍ତୁ' : 'Step 1: Pick Up from Store',
+    confirmPickup: language === 'or' ? 'ସାମଗ୍ରୀ ଉଠାଇ ସାରିଲି' : 'I Picked Up the Order',
+    dropCustomer: language === 'or' ? 'ପଦକ୍ଷେପ ୨: ଗ୍ରାହକଙ୍କୁ ଦିଅନ୍ତୁ' : 'Step 2: Deliver to Customer',
+    enterOtp:
+      language === 'or'
+        ? 'ଗ୍ରାହକଙ୍କୁ ୪-ଅଙ୍କ କୋଡ୍ ପଚାରି ଲେଖନ୍ତୁ'
+        : 'Ask Customer for 4-Digit Code',
+    verifyOtp: language === 'or' ? 'ଡେଲିଭରୀ ଶେଷ କରନ୍ତୁ' : 'Finish Delivery',
+    openNavigation: language === 'or' ? 'ମ୍ୟାପ୍ ଖୋଲନ୍ତୁ' : 'Open Map',
+    callLabel: language === 'or' ? 'ଫୋନ୍ କରନ୍ତୁ' : 'Call',
+    todayEarnings: language === 'or' ? 'ଆଜିର ଆୟ' : 'Today',
+    weekEarnings: language === 'or' ? 'ଏହି ସପ୍ତାହ' : 'This Week',
+    totalTrips: language === 'or' ? 'ମୋଟ ଡେଲିଭରୀ' : 'Total Trips',
+    rating: language === 'or' ? 'ରେଟିଂ' : 'Rating',
+  };
+
+  const loadRiderData = useCallback(async (quiet = false) => {
+    if (!quiet) setRefreshing(true);
     try {
       const [profileRes, taskRes, earningsRes, historyRes] = await Promise.all([
         apiClient.delivery.getProfile(),
@@ -122,6 +120,8 @@ export default function DeliveryApp() {
         apiClient.delivery.getEarnings(),
         apiClient.delivery.getHistory(),
       ]);
+
+      if (!mountedRef.current) return;
 
       if (profileRes.success && profileRes.data) {
         setRider(profileRes.data);
@@ -142,69 +142,104 @@ export default function DeliveryApp() {
         setHistory(historyRes.data.data || []);
       }
     } catch (err) {
-      console.error('Error loading rider data:', err);
+      if (!quiet) {
+        showNotice('error', 'Could not refresh orders. Please check internet connection.');
+      }
+    } finally {
+      if (mountedRef.current && !quiet) setRefreshing(false);
     }
-  };
+  }, [showNotice]);
 
-  // Geolocation handling with explicit user permission
+  useEffect(() => {
+    mountedRef.current = true;
+    const savedToken = localStorage.getItem('odiamart_token');
+    if (savedToken) {
+      apiClient.setToken(savedToken);
+      apiClient.auth
+        .me()
+        .then((res) => {
+          if (res.success && res.data.user) {
+            setUser(res.data.user);
+            loadRiderData();
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadRiderData]);
+
+  // Poll gently for new orders while online & tab is visible
+  useEffect(() => {
+    if (!user || !isOnline) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadRiderData(true);
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [user, isOnline, loadRiderData]);
+
   const requestGps = () => {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setGpsEnabled(true);
-          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setCurrentCoords(coords);
-
-          // Report location to backend
-          apiClient.delivery.updateLocation({
+    if (!('geolocation' in navigator)) {
+      showNotice('info', 'Location is not supported in this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGpsEnabled(true);
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCurrentCoords(coords);
+        apiClient.delivery
+          .updateLocation({
             latitude: coords.lat,
             longitude: coords.lng,
             speed_mps: pos.coords.speed || 0,
             accuracy_meters: pos.coords.accuracy || 5,
             order_id: activeTask?.order?.id,
-          }).catch(() => {});
-        },
-        (err) => {
-          alert('GPS permission is required for active dispatch and route calculation. Please enable location services in your browser.');
-        },
-        { enableHighAccuracy: true }
-      );
-    }
+          })
+          .catch(() => {});
+        showNotice('success', 'Location turned on!');
+      },
+      () => {
+        showNotice('info', 'Please allow location access in your browser bar if you want automatic map updates.');
+      },
+      { enableHighAccuracy: true }
+    );
   };
 
-  // Background location update interval during active order
+  // Background location update interval during active delivery
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
-    if (gpsEnabled && activeTask && isOnline) {
-      interval = setInterval(() => {
-        navigator.geolocation.getCurrentPosition((pos) => {
-          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          setCurrentCoords(coords);
-          apiClient.delivery.updateLocation({
+    if (!gpsEnabled || !activeTask || !isOnline) return;
+    const interval = setInterval(() => {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCurrentCoords(coords);
+        apiClient.delivery
+          .updateLocation({
             latitude: coords.lat,
             longitude: coords.lng,
             speed_mps: pos.coords.speed || 0,
             heading_deg: pos.coords.heading || 0,
             accuracy_meters: pos.coords.accuracy || 5,
             order_id: activeTask.order?.id,
-          }).catch(() => {});
-        });
-      }, 20000); // Sensible 20s interval
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
+          })
+          .catch(() => {});
+      });
+    }, 20000);
+    return () => clearInterval(interval);
   }, [gpsEnabled, activeTask, isOnline]);
 
-  // Countdown timer for offered task
+  // Countdown timer for incoming order offer
   useEffect(() => {
     if (offerCountdown > 0) {
       const timer = setTimeout(() => setOfferCountdown((prev) => prev - 1), 1000);
       return () => clearTimeout(timer);
     } else if (offerCountdown === 0 && activeTask?.assignment?.status === 'offered') {
-      loadRiderData();
+      loadRiderData(true);
     }
-  }, [offerCountdown]);
+  }, [offerCountdown, activeTask, loadRiderData]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,7 +252,7 @@ export default function DeliveryApp() {
         loadRiderData();
       }
     } catch (err: any) {
-      alert(err.message || 'Login failed');
+      showNotice('error', err.message || 'Wrong email or password. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -238,16 +273,14 @@ export default function DeliveryApp() {
         is_online: newStatus,
         latitude: currentCoords?.lat || 20.2961,
         longitude: currentCoords?.lng || 85.8245,
-        battery_percentage: batteryLevel || 85,
+        battery_percentage: 85,
       });
       if (res.success) {
         setIsOnline(newStatus);
-        if (newStatus && !gpsEnabled) {
-          requestGps();
-        }
+        showNotice('success', newStatus ? 'You are now On Duty.' : 'You are now Off Duty.');
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to update availability status');
+      showNotice('error', err.message || 'Could not change duty status.');
     } finally {
       setActionLoading(false);
     }
@@ -259,10 +292,11 @@ export default function DeliveryApp() {
     try {
       const res = await apiClient.delivery.acceptAssignment(activeTask.assignment.id);
       if (res.success) {
-        loadRiderData();
+        showNotice('success', 'Order accepted! Head to the store to pick it up.');
+        loadRiderData(true);
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to accept assignment');
+      showNotice('error', err.message || 'Could not accept this order.');
     } finally {
       setActionLoading(false);
     }
@@ -272,13 +306,14 @@ export default function DeliveryApp() {
     if (!activeTask) return;
     setActionLoading(true);
     try {
-      const res = await apiClient.delivery.rejectAssignment(activeTask.assignment.id, 'Rider declined offer');
+      const res = await apiClient.delivery.rejectAssignment(activeTask.assignment.id, 'Rider skipped order');
       if (res.success) {
         setActiveTask(null);
-        loadRiderData();
+        showNotice('info', 'Order skipped. Waiting for the next one.');
+        loadRiderData(true);
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to reject assignment');
+      showNotice('error', err.message || 'Could not skip order.');
     } finally {
       setActionLoading(false);
     }
@@ -293,10 +328,11 @@ export default function DeliveryApp() {
         longitude: currentCoords?.lng,
       });
       if (res.success) {
-        loadRiderData();
+        showNotice('success', 'Picked up! Now deliver to the customer address.');
+        loadRiderData(true);
       }
     } catch (err: any) {
-      alert(err.message || 'Failed to confirm pickup');
+      showNotice('error', err.message || 'Could not confirm pickup.');
     } finally {
       setActionLoading(false);
     }
@@ -305,7 +341,7 @@ export default function DeliveryApp() {
   const handleVerifyOtp = async () => {
     if (!activeTask) return;
     if (deliveryOtp.length !== 4) {
-      setOtpError('Please enter the 4-digit numeric handover code.');
+      setOtpError('Please enter all 4 digits from the customer.');
       return;
     }
     setOtpError('');
@@ -313,588 +349,571 @@ export default function DeliveryApp() {
     try {
       const res = await apiClient.delivery.verifyDeliveryOtp(activeTask.order.order_number, {
         otp: deliveryOtp,
-        notes: 'Delivered at customer doorstep.',
+        notes: 'Delivered to customer.',
         latitude: currentCoords?.lat,
         longitude: currentCoords?.lng,
       });
       if (res.success) {
-        alert(`🎉 Delivery Completed! Payout of ₹${res.data?.payout || 35} credited to your earnings.`);
+        showNotice('success', `Great job! Delivery complete. ₹${res.data?.payout || 35} added to your pay.`);
         setActiveTask(null);
         setDeliveryOtp('');
-        loadRiderData();
+        loadRiderData(true);
       }
     } catch (err: any) {
-      setOtpError(err.message || 'Invalid delivery OTP. Please check with customer.');
+      setOtpError(err.message || 'That 4-digit code did not match. Ask customer to check again.');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // LOGIN SCREEN
+  // LOGIN SCREEN (Clean, sunlit-friendly OdiaMart brand)
   if (!user) {
     return (
-      <div className="min-h-screen bg-gray-900 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-10 px-4 sm:px-6 font-sans">
+        <StatusToast toast={toast} onDismiss={() => setToast(null)} />
         <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-          <div className="w-20 h-20 bg-emerald-600 rounded-3xl mx-auto flex items-center justify-center text-white text-4xl shadow-xl shadow-emerald-900/40">
+          <div className="w-16 h-16 bg-[#14533D] rounded-2xl mx-auto flex items-center justify-center text-white text-3xl shadow-md">
             🛵
           </div>
-          <h2 className="mt-4 text-3xl font-extrabold text-white tracking-tight">
-            {t.appTitle}
-          </h2>
-          <p className="mt-1 text-sm text-emerald-400 font-medium">{t.tagline}</p>
+          <h1 className="mt-4 text-2xl font-extrabold text-[#252B29]">{t.appTitle}</h1>
+          <p className="mt-1 text-sm text-gray-600">Pick up groceries &amp; earn per delivery</p>
         </div>
 
-        <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-          <div className="bg-gray-800 py-8 px-6 shadow-2xl rounded-2xl border border-gray-700 sm:px-10">
-            <form className="space-y-5" onSubmit={handleLogin}>
+        <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
+          <Card className="border-t-4 border-t-[#14533D]">
+            <form className="space-y-4" onSubmit={handleLogin}>
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-400">
-                  Rider Email / Phone
-                </label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Email or Phone</label>
                 <input
                   type="text"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 block w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-[#252B29] focus:outline-none focus:ring-2 focus:ring-[#14533D]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-400">
-                  Password
-                </label>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Password</label>
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1 block w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full bg-white border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm text-[#252B29] focus:outline-none focus:ring-2 focus:ring-[#14533D]"
                 />
               </div>
 
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-emerald-700/30 transition-all"
-              >
-                {loading ? 'Authenticating...' : 'Sign In as Delivery Partner'}
+              <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={loading}>
+                Sign In to Start Riding
               </Button>
 
-              <div className="text-center pt-2">
-                <span className="text-xs text-gray-500">
-                  Demo Rider: <code className="text-emerald-400">delivery@odiamart.com</code> / <code className="text-emerald-400">Password@123</code>
-                </span>
-              </div>
+              <p className="text-center text-xs text-gray-500 pt-1">
+                Demo Rider: <span className="font-mono text-[#14533D]">delivery@odiamart.com</span> /{' '}
+                <span className="font-mono text-[#14533D]">Password@123</span>
+              </p>
             </form>
-          </div>
+          </Card>
         </div>
       </div>
     );
   }
 
-  // MAIN PWA SHELL
+  const isCodUnpaid =
+    activeTask &&
+    activeTask.payment_method === 'cash_on_delivery' &&
+    activeTask.payment_status !== 'paid';
+
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col font-sans pb-20">
-      {/* Top App Header */}
-      <header className="sticky top-0 z-30 bg-gray-900/95 backdrop-blur-md border-b border-gray-800 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-xl shadow-md">
-            🛵
+    <div className="min-h-screen bg-gray-50 text-[#252B29] flex flex-col font-sans pb-24">
+      <StatusToast toast={toast} onDismiss={() => setToast(null)} />
+
+      {/* Clear Forest Green Header */}
+      <header className="sticky top-0 z-30 bg-[#14533D] text-white px-4 py-3 shadow-md">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 bg-[#F4A340] text-[#252B29] rounded-xl flex items-center justify-center text-lg font-black shrink-0">
+              🛵
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold leading-tight truncate">{t.appTitle}</h1>
+              <p className="text-[11px] text-emerald-200 truncate">
+                Hi, {user.name.split(' ')[0]} • {rider?.rider_code || 'Rider'}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-base font-bold text-white tracking-wide leading-none">{t.appTitle}</h1>
-            <p className="text-xs text-gray-400 mt-0.5">{rider?.rider_code || 'ODIA-RDR-0001'}</p>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleToggleOnline}
+              disabled={actionLoading}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                isOnline
+                  ? 'bg-[#55B86A] text-white shadow-sm'
+                  : 'bg-white/15 text-white border border-white/30'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-white animate-pulse' : 'bg-rose-300'}`} />
+              <span>{isOnline ? t.online : t.offline}</span>
+            </button>
+
+            <button
+              onClick={() => setLanguage(language === 'en' ? 'or' : 'en')}
+              className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+            >
+              {language === 'en' ? 'ଓଡ଼ିଆ' : 'EN'}
+            </button>
+
+            <button
+              onClick={handleLogout}
+              title="Sign Out"
+              className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer"
+            >
+              Exit
+            </button>
           </div>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          {/* Availability Toggle */}
-          <button
-            onClick={handleToggleOnline}
-            disabled={actionLoading}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold tracking-wider transition-all flex items-center space-x-1.5 shadow ${
-              isOnline
-                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/30'
-                : 'bg-red-500/20 text-red-400 border border-red-500/40 hover:bg-red-500/30'
-            }`}
-          >
-            <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-red-400'}`} />
-            <span>{isOnline ? t.online : t.offline}</span>
-          </button>
-
-          {/* Language Toggle */}
-          <button
-            onClick={() => setLanguage(language === 'en' ? 'or' : 'en')}
-            className="px-2.5 py-1.5 rounded-lg bg-gray-800 border border-gray-700 text-xs font-semibold text-gray-300 hover:text-white"
-          >
-            {language === 'en' ? 'ଓଡ଼ିଆ' : 'English'}
-          </button>
-
-          {/* Logout */}
-          <button
-            onClick={handleLogout}
-            title="Logout"
-            className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg text-sm"
-          >
-            🚪
-          </button>
         </div>
       </header>
 
-      {/* GPS Location Prompt Banner */}
-      {!gpsEnabled && (
-        <div className="bg-amber-950/80 border-b border-amber-800/60 px-4 py-2.5 flex items-center justify-between text-xs text-amber-200">
-          <div className="flex items-center space-x-2">
-            <span>📍</span>
-            <span>Enable browser GPS to receive nearby delivery dispatches.</span>
+      {/* Optional GPS Banner */}
+      {!gpsEnabled && isOnline && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+            <span>📍 Turn on Location so stores can see you nearby.</span>
+            <button
+              onClick={requestGps}
+              className="bg-[#F4A340] hover:bg-amber-400 text-[#252B29] font-bold px-3 py-1 rounded-lg text-xs shrink-0 cursor-pointer"
+            >
+              Turn On
+            </button>
           </div>
-          <button
-            onClick={requestGps}
-            className="bg-amber-600 hover:bg-amber-500 text-black font-bold px-3 py-1 rounded-md text-xs"
-          >
-            Enable GPS
-          </button>
         </div>
       )}
 
-      {/* Main Container */}
+      {/* Main Content */}
       <main className="flex-1 max-w-lg w-full mx-auto p-4 space-y-4">
-        {/* TAB 1: ORDER RADAR / ACTIVE TASK */}
-        {activeTab === 'radar' && (
+        {/* TAB 1: ORDERS */}
+        {activeTab === 'orders' && (
           <div className="space-y-4">
-            {/* If Offline */}
+            {/* Offline State */}
             {!isOnline && (
-              <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center space-y-4 shadow-xl">
-                <div className="w-16 h-16 bg-gray-800 rounded-full mx-auto flex items-center justify-center text-3xl">
-                  💤
+              <Card className="text-center py-8 space-y-4">
+                <div className="w-16 h-16 bg-gray-100 rounded-full mx-auto flex items-center justify-center text-3xl">
+                  ⏸️
                 </div>
-                <h3 className="text-lg font-bold text-white">You are Currently Offline</h3>
-                <p className="text-xs text-gray-400 max-w-xs mx-auto">
-                  Switch your status to Online when you are ready to accept quick grocery delivery orders across Odisha.
-                </p>
-                <Button
-                  onClick={handleToggleOnline}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-2.5 rounded-xl shadow-lg shadow-emerald-700/20"
-                >
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#252B29]">You are Off Duty</h2>
+                  <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
+                    Go Online when you are ready to pick up grocery orders.
+                  </p>
+                </div>
+                <Button variant="primary" size="lg" onClick={handleToggleOnline} isLoading={actionLoading}>
                   {t.goOnline}
                 </Button>
-              </div>
+              </Card>
             )}
 
-            {/* If Online & No Active Task */}
+            {/* Online & Waiting */}
             {isOnline && !activeTask && (
-              <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center space-y-6 shadow-xl relative overflow-hidden">
-                <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-                  <div className="absolute inset-0 rounded-full border border-emerald-500/20 animate-ping" />
-                  <div className="absolute inset-2 rounded-full border border-emerald-500/40 animate-pulse" />
-                  <div className="w-16 h-16 bg-emerald-600/30 border border-emerald-500/50 rounded-full flex items-center justify-center text-3xl shadow-inner">
-                    📡
-                  </div>
+              <Card className="text-center py-8 space-y-5 border-2 border-[#55B86A]/40">
+                <div className="w-20 h-20 bg-emerald-50 border-2 border-[#55B86A] rounded-full mx-auto flex items-center justify-center text-3xl">
+                  🛵
                 </div>
 
                 <div>
-                  <h3 className="text-lg font-bold text-white">{t.searchingOrders}</h3>
-                  <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
-                    Orders from Saheed Nagar, Patia, Khandagiri, and Badambadi will ring here automatically.
+                  <h2 className="text-lg font-extrabold text-[#14533D]">{t.searchingOrders}</h2>
+                  <p className="text-xs text-gray-600 mt-1 max-w-xs mx-auto">
+                    New deliveries from nearby supermarkets will appear right here automatically.
                   </p>
                 </div>
 
-                <div className="bg-gray-950/60 rounded-xl p-3 border border-gray-800 flex items-center justify-around text-xs">
+                <div className="grid grid-cols-2 gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 text-xs">
                   <div>
-                    <span className="text-gray-500 block">Nearby Stores</span>
-                    <span className="font-bold text-emerald-400">8 Active</span>
+                    <span className="text-gray-500 block">Pay per Order</span>
+                    <span className="font-extrabold text-[#14533D] text-sm">₹30 min + ₹10/km</span>
                   </div>
-                  <div className="w-px h-6 bg-gray-800" />
                   <div>
-                    <span className="text-gray-500 block">Target SLA</span>
-                    <span className="font-bold text-amber-400">20–45 mins</span>
-                  </div>
-                  <div className="w-px h-6 bg-gray-800" />
-                  <div>
-                    <span className="text-gray-500 block">Base Pay</span>
-                    <span className="font-bold text-white">₹30 + ₹10/km</span>
+                    <span className="text-gray-500 block">Today&apos;s Pay</span>
+                    <span className="font-extrabold text-[#252B29] text-sm">
+                      ₹{(earnings?.today_earnings ?? 0).toFixed(0)}
+                    </span>
                   </div>
                 </div>
-              </div>
+
+                <div className="flex gap-2 justify-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => loadRiderData()}
+                    isLoading={refreshing}
+                  >
+                    🔄 Check for Orders Now
+                  </Button>
+                </div>
+              </Card>
             )}
 
-            {/* If New Order Offered (Incoming Dispatch Request) */}
+            {/* Incoming Delivery Offer */}
             {isOnline && activeTask && activeTask.assignment.status === 'offered' && (
-              <div className="bg-gradient-to-b from-gray-900 to-gray-950 border-2 border-emerald-500/80 rounded-2xl p-5 space-y-5 shadow-2xl animate-in fade-in zoom-in-95">
+              <Card className="border-2 border-[#F4A340] space-y-4 shadow-lg">
                 <div className="flex items-center justify-between">
-                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-bold px-2.5 py-1 text-xs uppercase tracking-wider">
-                    {t.newOffer}
-                  </Badge>
-                  <div className="flex items-center space-x-1.5 text-amber-400 font-mono font-bold text-sm bg-amber-950/60 px-3 py-1 rounded-full border border-amber-800/40">
-                    <span>⏱️</span>
-                    <span>{offerCountdown}s</span>
-                  </div>
+                  <span className="bg-[#F4A340] text-[#252B29] px-3 py-1 rounded-full text-xs font-extrabold">
+                    🔔 {t.newOffer}
+                  </span>
+                  <span className="font-mono font-bold text-sm text-rose-700 bg-rose-50 px-3 py-1 rounded-full border border-rose-200">
+                    {offerCountdown}s left
+                  </span>
                 </div>
 
-                {/* Payout & Distance Card */}
-                <div className="bg-gray-900/90 rounded-xl p-4 border border-gray-800 flex items-center justify-between">
+                {/* Big Pay & Distance */}
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
                   <div>
-                    <span className="text-xs text-gray-400 uppercase font-semibold">Estimated Payout</span>
-                    <div className="text-2xl font-black text-emerald-400">
-                      ₹{activeTask.estimated_payout.toFixed(2)}
+                    <span className="text-xs font-semibold text-gray-600">You Will Earn</span>
+                    <div className="text-3xl font-black text-[#14533D]">
+                      ₹{activeTask.estimated_payout.toFixed(0)}
                     </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-xs text-gray-400 uppercase font-semibold">Total Trip</span>
-                    <div className="text-xl font-bold text-white">
+                    <span className="text-xs font-semibold text-gray-600">Total Distance</span>
+                    <div className="text-xl font-extrabold text-[#252B29]">
                       {activeTask.distance_km} km
                     </div>
                   </div>
                 </div>
 
-                {/* Pickup & Drop Points */}
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-start space-x-3 bg-gray-950/50 p-3 rounded-xl border border-gray-800">
-                    <span className="text-base text-emerald-400">🏬</span>
-                    <div>
-                      <div className="font-bold text-white text-sm">{activeTask.pickup_info.store_name}</div>
-                      <div className="text-gray-400 mt-0.5">{activeTask.pickup_info.address}</div>
-                    </div>
+                {/* Where to pick & drop */}
+                <div className="space-y-2.5 text-sm">
+                  <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
+                    <div className="text-[11px] font-bold text-[#14533D] uppercase">Pick Up From</div>
+                    <div className="font-bold text-[#252B29]">{activeTask.pickup_info.store_name}</div>
+                    <div className="text-xs text-gray-600 mt-0.5">{activeTask.pickup_info.address}</div>
                   </div>
 
-                  <div className="flex items-start space-x-3 bg-gray-950/50 p-3 rounded-xl border border-gray-800">
-                    <span className="text-base text-amber-400">🏡</span>
-                    <div>
-                      <div className="font-bold text-white text-sm">{activeTask.drop_info.recipient_name}</div>
-                      <div className="text-gray-400 mt-0.5">{activeTask.drop_info.address_line1} (Pincode: {activeTask.drop_info.pincode})</div>
+                  <div className="p-3 bg-gray-50 rounded-xl border border-gray-200">
+                    <div className="text-[11px] font-bold text-amber-800 uppercase">Deliver To</div>
+                    <div className="font-bold text-[#252B29]">{activeTask.drop_info.recipient_name}</div>
+                    <div className="text-xs text-gray-600 mt-0.5">
+                      {activeTask.drop_info.address_line1} • {activeTask.drop_info.pincode}
                     </div>
                   </div>
                 </div>
 
-                {/* Items & Payment Info */}
-                <div className="flex items-center justify-between text-xs text-gray-400 pt-1 border-t border-gray-800">
+                <div className="flex items-center justify-between text-xs text-gray-600 bg-gray-50 px-3 py-2 rounded-lg">
                   <span>📦 {activeTask.items_count} Grocery Items</span>
-                  <span>💳 {activeTask.payment_method.toUpperCase()} (₹{activeTask.total_amount})</span>
+                  <span className="font-bold">
+                    {activeTask.payment_method === 'cash_on_delivery'
+                      ? `💵 Collect ₹${activeTask.total_amount} Cash`
+                      : '✓ Already Paid Online'}
+                  </span>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="grid grid-cols-2 gap-3 pt-2">
-                  <button
-                    onClick={handleRejectTask}
-                    disabled={actionLoading}
-                    className="w-full bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold py-3 rounded-xl border border-gray-700 text-sm transition-all"
-                  >
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <Button variant="outline" size="lg" onClick={handleRejectTask} disabled={actionLoading}>
                     {t.rejectTask}
-                  </button>
-                  <button
-                    onClick={handleAcceptTask}
-                    disabled={actionLoading}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold py-3 rounded-xl shadow-lg shadow-emerald-700/30 text-sm transition-all animate-pulse"
-                  >
+                  </Button>
+                  <Button variant="primary" size="lg" onClick={handleAcceptTask} isLoading={actionLoading}>
                     {t.acceptTask}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             )}
 
-            {/* If Order Accepted & In Progress (Active Delivery Mission) */}
+            {/* Active Delivery Steps */}
             {isOnline && activeTask && activeTask.assignment.status === 'accepted' && (
               <div className="space-y-4">
-                {/* Mission Status Header */}
-                <div className="bg-gray-900 border border-gray-800 rounded-2xl p-4 shadow-xl flex items-center justify-between">
+                <Card className="p-4 flex items-center justify-between">
                   <div>
-                    <span className="text-xs text-gray-400 font-semibold uppercase">Active Delivery</span>
-                    <h2 className="text-base font-extrabold text-white mt-0.5">
+                    <div className="text-xs text-gray-500">Order Number</div>
+                    <div className="font-extrabold text-base text-[#252B29]">
                       #{activeTask.order.order_number}
-                    </h2>
+                    </div>
                   </div>
-                  <Badge className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-bold uppercase">
-                    {activeTask.order.order_lifecycle_status.replace(/_/g, ' ')}
-                  </Badge>
-                </div>
+                  <Badge status={activeTask.order.order_lifecycle_status} />
+                </Card>
 
-                {/* Step 1: Head to Store & Confirm Pickup */}
+                {/* Step 1: Pick Up from Store */}
                 {['rider_assigned', 'packed'].includes(activeTask.order.order_lifecycle_status) && (
-                  <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
-                    <div className="flex items-center space-x-2 text-emerald-400 font-bold text-sm">
-                      <span>1️⃣</span>
-                      <span>{t.pickupStore}</span>
+                  <Card className="border-2 border-[#14533D] space-y-4">
+                    <div className="font-extrabold text-base text-[#14533D]">
+                      🏬 {t.pickupStore}
                     </div>
 
-                    <div className="bg-gray-950 p-4 rounded-xl border border-gray-800 space-y-2">
-                      <div className="font-extrabold text-white text-base">{activeTask.pickup_info.store_name}</div>
-                      <div className="text-xs text-gray-300">{activeTask.pickup_info.address}</div>
-                      <div className="text-xs text-gray-400 flex items-center space-x-2 pt-1">
-                        <span>📞 {activeTask.pickup_info.phone}</span>
+                    <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-1.5">
+                      <div className="font-extrabold text-base text-[#252B29]">
+                        {activeTask.pickup_info.store_name}
+                      </div>
+                      <div className="text-xs text-gray-600">{activeTask.pickup_info.address}</div>
+                      <div className="text-xs text-gray-600 pt-1">
+                        📦 {activeTask.items_count} items inside order
                       </div>
                     </div>
 
-                    <div className="flex space-x-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={`tel:${activeTask.pickup_info.phone}`}
+                        className="py-2.5 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-center text-xs font-bold text-[#252B29]"
+                      >
+                        📞 {t.callLabel} Store
+                      </a>
                       <a
                         href={activeTask.pickup_info.navigation_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 bg-gray-800 hover:bg-gray-700 text-center py-2.5 rounded-xl text-xs font-bold text-gray-200 border border-gray-700 flex items-center justify-center space-x-1.5"
+                        className="py-2.5 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-center text-xs font-bold text-[#252B29]"
                       >
-                        <span>🗺️</span>
-                        <span>{t.openNavigation}</span>
+                        🗺️ {t.openNavigation}
                       </a>
-                      <button
-                        onClick={handleConfirmPickup}
-                        disabled={actionLoading}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs shadow-md shadow-emerald-700/30"
-                      >
-                        {t.confirmPickup}
-                      </button>
                     </div>
-                  </div>
+
+                    <Button
+                      variant="saffron"
+                      size="lg"
+                      className="w-full"
+                      onClick={handleConfirmPickup}
+                      isLoading={actionLoading}
+                    >
+                      ✓ {t.confirmPickup}
+                    </Button>
+                  </Card>
                 )}
 
-                {/* Step 2: In Transit to Customer Doorstep */}
+                {/* Step 2: Deliver to Customer */}
                 {['picked_up', 'out_for_delivery'].includes(activeTask.order.order_lifecycle_status) && (
-                  <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
-                    <div className="flex items-center space-x-2 text-amber-400 font-bold text-sm">
-                      <span>2️⃣</span>
-                      <span>{t.dropCustomer}</span>
+                  <Card className="border-2 border-[#F4A340] space-y-4">
+                    <div className="font-extrabold text-base text-[#252B29]">
+                      🏡 {t.dropCustomer}
                     </div>
 
-                    <div className="bg-gray-950 p-4 rounded-xl border border-gray-800 space-y-2">
-                      <div className="font-extrabold text-white text-base">{activeTask.drop_info.recipient_name}</div>
-                      <div className="text-xs text-gray-300">{activeTask.drop_info.address_line1}</div>
+                    {/* Clear Payment Callout for Rider */}
+                    <div
+                      className={`p-3.5 rounded-xl border text-center font-extrabold text-sm ${
+                        isCodUnpaid
+                          ? 'bg-amber-50 border-[#F4A340] text-amber-950'
+                          : 'bg-emerald-50 border-emerald-300 text-[#14533D]'
+                      }`}
+                    >
+                      {isCodUnpaid
+                        ? `💵 Collect ₹${activeTask.total_amount} Cash from Customer`
+                        : '✓ Already Paid Online — Collect ₹0'}
+                    </div>
+
+                    <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-1.5">
+                      <div className="font-extrabold text-base text-[#252B29]">
+                        {activeTask.drop_info.recipient_name}
+                      </div>
+                      <div className="text-xs text-gray-700">{activeTask.drop_info.address_line1}</div>
                       {activeTask.drop_info.landmark && (
-                        <div className="text-xs text-amber-300">Landmark: {activeTask.drop_info.landmark}</div>
+                        <div className="text-xs text-amber-800 font-medium">
+                          Near: {activeTask.drop_info.landmark}
+                        </div>
                       )}
-                      <div className="text-xs text-gray-400 flex items-center space-x-3 pt-1">
-                        <span>📞 {activeTask.drop_info.phone}</span>
-                        <span>📮 {activeTask.drop_info.pincode}</span>
+                      <div className="text-xs text-gray-500 pt-0.5">
+                        Pincode: {activeTask.drop_info.pincode}
                       </div>
                     </div>
 
-                    <a
-                      href={activeTask.drop_info.navigation_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-gray-800 hover:bg-gray-700 text-center py-2.5 rounded-xl text-xs font-bold text-gray-200 border border-gray-700 flex items-center justify-center space-x-1.5"
-                    >
-                      <span>🗺️</span>
-                      <span>{t.openNavigation}</span>
-                    </a>
+                    <div className="grid grid-cols-2 gap-2">
+                      <a
+                        href={`tel:${activeTask.drop_info.phone}`}
+                        className="py-2.5 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-center text-xs font-bold text-[#252B29]"
+                      >
+                        📞 {t.callLabel} Customer
+                      </a>
+                      <a
+                        href={activeTask.drop_info.navigation_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-2.5 px-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-center text-xs font-bold text-[#252B29]"
+                      >
+                        🗺️ {t.openNavigation}
+                      </a>
+                    </div>
 
-                    {/* Doorstep Handover & OTP Verification */}
-                    <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-4 space-y-3">
-                      <label className="block text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                    {/* Simple 4-Digit Handover Box */}
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
+                      <label className="block text-xs font-extrabold text-[#14533D] text-center">
                         {t.enterOtp}
                       </label>
                       <input
                         type="text"
+                        inputMode="numeric"
                         maxLength={4}
-                        placeholder="••••"
+                        placeholder="0 0 0 0"
                         value={deliveryOtp}
                         onChange={(e) => {
                           setDeliveryOtp(e.target.value.replace(/\D/g, ''));
                           setOtpError('');
                         }}
-                        className="w-full text-center text-3xl font-mono tracking-widest bg-gray-950 border border-emerald-500/50 rounded-xl py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-full text-center text-3xl font-mono font-black tracking-widest bg-white border-2 border-[#14533D] rounded-xl py-3 text-[#252B29] focus:outline-none"
                       />
                       {otpError && (
-                        <div className="text-xs text-red-400 font-medium">{otpError}</div>
+                        <p className="text-xs text-rose-700 font-semibold text-center">{otpError}</p>
                       )}
-                      <button
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        className="w-full"
                         onClick={handleVerifyOtp}
-                        disabled={actionLoading || deliveryOtp.length !== 4}
-                        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold py-3 rounded-xl text-xs shadow-lg shadow-emerald-700/30 transition-all uppercase tracking-wider"
+                        disabled={deliveryOtp.length !== 4}
+                        isLoading={actionLoading}
                       >
-                        {t.verifyOtp}
-                      </button>
+                        ✓ {t.verifyOtp}
+                      </Button>
                     </div>
-                  </div>
+                  </Card>
                 )}
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 2: EARNINGS & METRICS */}
+        {/* TAB 2: MONEY / EARNINGS */}
         {activeTab === 'earnings' && (
           <div className="space-y-4">
-            <div className="bg-gradient-to-br from-emerald-950 to-gray-900 border border-emerald-500/30 rounded-2xl p-6 text-center shadow-xl">
-              <span className="text-xs font-semibold uppercase text-emerald-300 tracking-wider">Total Lifetime Earnings</span>
-              <div className="text-4xl font-black text-white mt-1">
-                ₹{earnings?.total_earnings.toFixed(2) || '0.00'}
+            <Card className="bg-[#14533D] text-white text-center border-0 py-6">
+              <div className="text-xs font-semibold text-emerald-200">Total Earnings</div>
+              <div className="text-4xl font-black mt-1">
+                ₹{(earnings?.total_earnings ?? 0).toFixed(2)}
               </div>
-              <span className="text-xs text-gray-400 mt-1 block">OdiaMart Weekly Direct Settlement</span>
-            </div>
+              <div className="text-xs text-emerald-200 mt-1">Paid weekly to your bank account</div>
+            </Card>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-                <span className="text-xs text-gray-400 block">{t.todayEarnings}</span>
-                <span className="text-xl font-bold text-emerald-400 mt-1 block">
-                  ₹{earnings?.today_earnings.toFixed(2) || '0.00'}
+              <Card className="p-4">
+                <span className="text-xs text-gray-500 block">{t.todayEarnings}</span>
+                <span className="text-xl font-black text-[#14533D] mt-1 block">
+                  ₹{(earnings?.today_earnings ?? 0).toFixed(2)}
                 </span>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-                <span className="text-xs text-gray-400 block">{t.weekEarnings}</span>
-                <span className="text-xl font-bold text-emerald-400 mt-1 block">
-                  ₹{earnings?.week_earnings.toFixed(2) || '0.00'}
+              </Card>
+              <Card className="p-4">
+                <span className="text-xs text-gray-500 block">{t.weekEarnings}</span>
+                <span className="text-xl font-black text-[#14533D] mt-1 block">
+                  ₹{(earnings?.week_earnings ?? 0).toFixed(2)}
                 </span>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-                <span className="text-xs text-gray-400 block">{t.totalTrips}</span>
-                <span className="text-xl font-bold text-white mt-1 block">
+              </Card>
+              <Card className="p-4">
+                <span className="text-xs text-gray-500 block">{t.totalTrips}</span>
+                <span className="text-xl font-black text-[#252B29] mt-1 block">
                   {earnings?.total_trips || 0}
                 </span>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-                <span className="text-xs text-gray-400 block">{t.rating}</span>
-                <span className="text-xl font-bold text-amber-400 mt-1 block">
+              </Card>
+              <Card className="p-4">
+                <span className="text-xs text-gray-500 block">{t.rating}</span>
+                <span className="text-xl font-black text-amber-600 mt-1 block">
                   ⭐ {earnings?.rating?.toFixed(1) || '5.0'}
                 </span>
-              </div>
+              </Card>
             </div>
 
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-2 text-xs text-gray-400">
-              <div className="font-bold text-white text-sm">OdiaMart Fare Matrix (Bhubaneswar & Cuttack)</div>
-              <div className="flex justify-between">
-                <span>Base Fare (First 2.0 km)</span>
-                <span className="font-semibold text-white">₹30.00</span>
+            <Card className="space-y-2 text-xs">
+              <div className="font-bold text-sm text-[#252B29]">How Your Pay Works</div>
+              <div className="flex justify-between text-gray-600">
+                <span>Minimum pay per delivery (up to 2 km)</span>
+                <span className="font-bold text-[#252B29]">₹30</span>
               </div>
-              <div className="flex justify-between">
-                <span>Distance Rate (above 2 km)</span>
-                <span className="font-semibold text-white">₹10.00 / km</span>
+              <div className="flex justify-between text-gray-600">
+                <span>Extra distance pay (after 2 km)</span>
+                <span className="font-bold text-[#252B29]">₹10 / km</span>
               </div>
-              <div className="flex justify-between">
-                <span>Rain / Festive Surge</span>
-                <span className="font-semibold text-white">1.0x – 1.5x</span>
+              <div className="flex justify-between text-gray-600 border-t border-gray-100 pt-2">
+                <span>Rain or busy-hour bonus</span>
+                <span className="font-bold text-[#14533D]">Up to 1.5x extra</span>
               </div>
-              <div className="flex justify-between border-t border-gray-800 pt-2">
-                <span>Minimum Guaranteed Payout</span>
-                <span className="font-semibold text-emerald-400">₹30.00 / trip</span>
-              </div>
-            </div>
+            </Card>
           </div>
         )}
 
-        {/* TAB 3: DELIVERY HISTORY */}
+        {/* TAB 3: PAST TRIPS */}
         {activeTab === 'history' && (
           <div className="space-y-3">
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider px-1">Completed Deliveries</h2>
-
+            <h2 className="text-sm font-extrabold text-[#252B29] px-1">Completed Deliveries</h2>
             {history.length === 0 ? (
-              <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 text-center text-xs text-gray-500">
-                No past deliveries recorded yet.
-              </div>
+              <Card className="text-center py-8 text-xs text-gray-500">
+                No completed deliveries yet. Your finished orders will appear here.
+              </Card>
             ) : (
               history.map((item: any) => (
-                <div key={item.id} className="bg-gray-900 border border-gray-800 rounded-xl p-4 space-y-2 text-xs">
+                <Card key={item.id} className="p-4 space-y-1.5 text-xs">
                   <div className="flex justify-between items-center">
-                    <span className="font-bold text-white">#{item.order?.order_number || `ORD-${item.order_id}`}</span>
-                    <span className="text-emerald-400 font-extrabold text-sm">+₹{item.estimated_payout}</span>
+                    <span className="font-bold text-[#252B29]">
+                      #{item.order?.order_number || `Order-${item.order_id}`}
+                    </span>
+                    <span className="text-[#14533D] font-black text-sm">+₹{item.estimated_payout}</span>
                   </div>
-                  <div className="text-gray-400">
-                    🏬 {item.order?.branch?.store?.name || 'Utkal Fresh Mart'}
+                  <div className="text-gray-600">
+                    🏬 {item.order?.branch?.store?.name || 'Supermarket'}
                   </div>
-                  <div className="text-gray-400">
-                    📍 {item.distance_km} km completed on {new Date(item.created_at).toLocaleDateString()}
+                  <div className="text-gray-500">
+                    📍 {item.distance_km} km • {new Date(item.created_at).toLocaleDateString()}
                   </div>
-                </div>
+                </Card>
               ))
             )}
           </div>
         )}
 
-        {/* TAB 4: RIDER PROFILE */}
+        {/* TAB 4: MY INFO */}
         {activeTab === 'profile' && (
           <div className="space-y-4 text-xs">
-            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 space-y-3">
-              <div className="flex items-center space-x-3">
-                <div className="w-12 h-12 bg-emerald-600 rounded-full flex items-center justify-center text-xl font-bold text-white">
+            <Card className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 bg-[#14533D] rounded-full flex items-center justify-center text-lg font-bold text-white">
                   {user.name.charAt(0)}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">{user.name}</h3>
-                  <p className="text-gray-400">{user.phone} • {user.email}</p>
+                  <h3 className="text-sm font-extrabold text-[#252B29]">{user.name}</h3>
+                  <p className="text-gray-500">{user.phone || user.email}</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-800 text-gray-400">
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-gray-100">
                 <div>
-                  <span className="block text-gray-500">Vehicle Type</span>
-                  <span className="font-semibold text-white capitalize">{rider?.vehicle_type || 'Bike'}</span>
+                  <span className="block text-gray-500">Vehicle</span>
+                  <span className="font-bold text-[#252B29] capitalize">{rider?.vehicle_type || 'Bike'}</span>
                 </div>
                 <div>
                   <span className="block text-gray-500">Vehicle Number</span>
-                  <span className="font-semibold text-white">{rider?.vehicle_number || 'OD-02-BM-1234'}</span>
+                  <span className="font-bold text-[#252B29]">{rider?.vehicle_number || 'Not added'}</span>
                 </div>
                 <div>
-                  <span className="block text-gray-500">Driving Licence</span>
-                  <span className="font-semibold text-white">{rider?.driving_licence_number || 'DL-OD-2022-7788'}</span>
+                  <span className="block text-gray-500">Rider ID</span>
+                  <span className="font-bold text-[#252B29]">{rider?.rider_code || 'Pending'}</span>
                 </div>
                 <div>
-                  <span className="block text-gray-500">Verification</span>
-                  <span className="font-semibold text-emerald-400 capitalize">{rider?.verification_status || 'Verified'}</span>
+                  <span className="block text-gray-500">Account Status</span>
+                  <span className="font-bold text-[#14533D] capitalize">
+                    ✓ {rider?.verification_status || 'Verified'}
+                  </span>
                 </div>
               </div>
-            </div>
-
-            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 space-y-3">
-              <div className="font-bold text-white text-sm">Bank & Payout Details</div>
-              <div className="space-y-1.5 text-gray-400">
-                <div className="flex justify-between">
-                  <span>Account Holder</span>
-                  <span className="text-white font-medium">{rider?.bank_account_name || user.name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Account Number</span>
-                  <span className="text-white font-mono">••••••••9012</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>IFSC Code</span>
-                  <span className="text-white font-mono">SBIN0001234</span>
-                </div>
-              </div>
-            </div>
+            </Card>
           </div>
         )}
       </main>
 
-      {/* Bottom Mobile Tab Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-gray-900/95 backdrop-blur-md border-t border-gray-800 px-4 py-2 z-30">
+      {/* Bottom Navigation Bar */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-2 z-30 shadow-lg">
         <div className="max-w-lg mx-auto flex justify-around">
-          <button
-            onClick={() => setActiveTab('radar')}
-            className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold transition-all ${
-              activeTab === 'radar' ? 'text-emerald-400 font-bold' : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <span className="text-lg">📡</span>
-            <span className="mt-0.5">{t.radarTab}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('earnings')}
-            className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold transition-all ${
-              activeTab === 'earnings' ? 'text-emerald-400 font-bold' : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <span className="text-lg">💰</span>
-            <span className="mt-0.5">{t.earningsTab}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold transition-all ${
-              activeTab === 'history' ? 'text-emerald-400 font-bold' : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <span className="text-lg">📜</span>
-            <span className="mt-0.5">{t.historyTab}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`flex flex-col items-center py-1 px-3 rounded-lg text-xs font-semibold transition-all ${
-              activeTab === 'profile' ? 'text-emerald-400 font-bold' : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            <span className="text-lg">👤</span>
-            <span className="mt-0.5">{t.profileTab}</span>
-          </button>
+          {[
+            { id: 'orders', icon: '📦', label: t.ordersTab },
+            { id: 'earnings', icon: '💵', label: t.earningsTab },
+            { id: 'history', icon: '🕒', label: t.historyTab },
+            { id: 'profile', icon: '👤', label: t.profileTab },
+          ].map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as ActiveTab)}
+                className={`flex flex-col items-center py-1 px-4 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  active ? 'text-[#14533D] bg-emerald-50' : 'text-gray-500 hover:text-[#252B29]'
+                }`}
+              >
+                <span className="text-lg leading-none">{tab.icon}</span>
+                <span className="mt-1">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
     </div>

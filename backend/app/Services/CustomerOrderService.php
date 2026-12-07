@@ -215,41 +215,7 @@ class CustomerOrderService
         }
 
         return DB::transaction(function () use ($customer, $storeId, $branchId, $quote, $summary, $paymentMethod, $deliveryAddressId, $deliverySnapshot, $deliveryPincode, $data) {
-            // 1. Lock and reserve inventory
-            foreach ($quote['items'] as $item) {
-                $sp = StoreProduct::where('store_id', $storeId)
-                    ->where('id', $item['store_product_id'])
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                $available = (float)$sp->physical_stock - (float)$sp->reserved_stock;
-                if ($available < (float)$item['quantity']) {
-                    throw ValidationException::withMessages([
-                        'stock' => "Product '{$item['name']}' just went out of stock. Please adjust quantity.",
-                    ]);
-                }
-
-                // Increment reserved stock so concurrent shoppers cannot oversell
-                $sp->increment('reserved_stock', $item['quantity']);
-
-                // Create stock_reservations record
-                DB::table('stock_reservations')->insert([
-                    'uuid' => (string) \Illuminate\Support\Str::uuid(),
-                    'store_id' => $storeId,
-                    'branch_id' => $branchId,
-                    'store_product_id' => $sp->id,
-                    'quantity' => $item['quantity'],
-                    'reference_type' => 'order',
-                    'reference_id' => 'ORD-' . $customer->id . '-' . time(),
-                    'status' => 'active',
-                    'reserved_at' => now(),
-                    'expires_at' => now()->addMinutes(45),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            // 2. Create master order record
+            // 1. Create master order record
             $order = Order::create([
                 'customer_id' => $customer->id,
                 'store_id' => $storeId,
@@ -260,6 +226,7 @@ class CustomerOrderService
                 'delivery_address_snapshot' => $deliverySnapshot,
                 'delivery_pincode' => $deliveryPincode,
                 'status' => 'placed',
+                'order_lifecycle_status' => 'confirmed',
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentMethod === 'cash_on_delivery' ? 'pending' : 'paid',
                 'payment_reference' => $data['payment_reference'] ?? null,
@@ -276,8 +243,40 @@ class CustomerOrderService
                 'placed_at' => now(),
             ]);
 
-            // 3. Create line items
+            // 2. Lock and reserve inventory & create line items
             foreach ($quote['items'] as $item) {
+                $sp = StoreProduct::where('store_id', $storeId)
+                    ->where('id', $item['store_product_id'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $available = (float)$sp->physical_stock - (float)$sp->reserved_stock;
+                if ($available < (float)$item['quantity']) {
+                    throw ValidationException::withMessages([
+                        'stock' => "Product '{$item['name']}' just went out of stock. Please adjust quantity.",
+                    ]);
+                }
+
+                // Increment reserved stock so concurrent shoppers cannot oversell
+                $sp->increment('reserved_stock', $item['quantity']);
+
+                // Create stock_reservations record linked to this confirmed order
+                DB::table('stock_reservations')->insert([
+                    'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                    'store_id' => $storeId,
+                    'branch_id' => $branchId,
+                    'store_product_id' => $sp->id,
+                    'quantity' => $item['quantity'],
+                    'reference_type' => 'order',
+                    'reference_id' => $order->order_number,
+                    'status' => 'active',
+                    'reserved_at' => now(),
+                    'expires_at' => now()->addMinutes(45),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                // Create line items
                 OrderItem::create([
                     'order_id' => $order->id,
                     'store_product_id' => $item['store_product_id'],

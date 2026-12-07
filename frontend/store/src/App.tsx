@@ -984,14 +984,13 @@ export default function StoreApp() {
                 <Badge status={store?.verification_status} />
               </div>
               <p className="text-sm text-gray-600 mt-1">
-                Store ID: <span className="font-mono font-medium">{store?.uuid}</span> • Commission: <span className="font-bold text-[#14533D]">{store?.commission_rate}%</span> • FSSAI: <span className="font-mono">{store?.fssai_license_number}</span>
+                {store?.town || 'Odisha'} • Platform Fee: <span className="font-bold text-[#14533D]">{store?.commission_rate}%</span> • FSSAI: <span className="font-mono">{store?.fssai_license_number}</span>
               </p>
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-gray-500">Tenant Isolation:</span>
               <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-50 text-green-700 border border-green-200">
-                🔒 Strict Store Isolation
+                ✓ Store Account Active
               </span>
             </div>
           </div>
@@ -1007,7 +1006,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Store Profile & Compliance
+            My Shop
           </button>
 
           <button
@@ -1018,7 +1017,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Branches & Hours ({branches.length})
+            Branches &amp; Timings ({branches.length})
           </button>
 
           <button
@@ -1032,7 +1031,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Products & Pricing ({storeProducts.length})
+            My Items &amp; Prices ({storeProducts.length})
           </button>
 
           <button
@@ -1046,7 +1045,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Master Catalogue
+            Add New Items
           </button>
 
           <button
@@ -1064,7 +1063,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Inventory & Batches
+            Stock Levels
           </button>
 
           <button
@@ -1081,7 +1080,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Purchasing & Suppliers
+            Suppliers &amp; Bills
           </button>
 
           <button
@@ -1095,7 +1094,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            📊 Analytics & POS Split
+            📊 Sales Report
           </button>
 
           <button
@@ -1106,7 +1105,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Documents ({documents.length})
+            Shop Licences ({documents.length})
           </button>
 
           <button
@@ -1117,7 +1116,7 @@ export default function StoreApp() {
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            Staff & Cashiers ({staff.length})
+            My Staff ({staff.length})
           </button>
         </div>
 
@@ -1744,9 +1743,9 @@ export default function StoreApp() {
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold text-[#252B29]">Inventory & Batch Management</h2>
+                <h2 className="text-lg font-bold text-[#252B29]">Stock &amp; Expiry Check</h2>
                 <p className="text-xs text-gray-500">
-                  Track real-time physical, reserved and available stock, monitor batch expiry, review ledger movements, and manage stock adjustments.
+                  See how much stock is on the shelf, held in customer carts, or close to expiry.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1776,7 +1775,7 @@ export default function StoreApp() {
                     : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
                 }`}
               >
-                Stock Overview & KPIs
+                Stock Summary
               </button>
               <button
                 onClick={() => {
@@ -2091,11 +2090,11 @@ export default function StoreApp() {
               <Card>
                 <div className="flex justify-between items-center mb-4">
                   <div>
-                    <h3 className="font-bold text-sm text-[#252B29]">Immutable Stock Movements Ledger</h3>
-                    <p className="text-xs text-gray-500">Every single quantity change is audited with before/after balances and reference metadata</p>
+                    <h3 className="font-bold text-sm text-[#252B29]">Stock Change History</h3>
+                    <p className="text-xs text-gray-500">Every item added, sold, or corrected is recorded below with before and after counts.</p>
                   </div>
                   <Button size="sm" variant="outline" onClick={loadMovements}>
-                    Refresh Ledger
+                    Refresh History
                   </Button>
                 </div>
 
@@ -2593,9 +2592,9 @@ export default function StoreApp() {
 
                 {/* POS vs Online Comparison */}
                 <Card>
-                  <h3 className="font-bold text-base text-[#252B29] mb-2">🏪 POS In-Store vs 🛍️ Online Marketplace Channel Comparison</h3>
+                  <h3 className="font-bold text-base text-[#252B29] mb-2">🏪 Shop Counter vs 🛍️ Online Orders</h3>
                   <p className="text-xs text-gray-500 mb-4">
-                    Comparison of counter POS sales against OdiaMart customer marketplace grocery orders.
+                    Compare in-store billing counter sales with online delivery orders.
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">

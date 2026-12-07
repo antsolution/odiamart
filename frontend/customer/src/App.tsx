@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar, Card, Button, Badge, OtpVerificationCard, Input } from '@odiamart/ui';
+import { Navbar, Card, Button, Badge, OtpVerificationCard, Input, ProductCardSkeleton, EmptyState, ErrorMessage } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import { getTranslation, type Locale } from '@odiamart/i18n';
 import type {
@@ -156,6 +156,14 @@ export default function CustomerApp() {
       setQuote(null);
     }
   }, [cart, appliedCouponCode, tipAmount, cartStoreId]);
+
+  useEffect(() => {
+    if (!selectedStore) return;
+    const timer = setTimeout(() => {
+      loadStoreProducts(selectedStore.slug, selectedCategory?.id, searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const loadUserProfile = async () => {
     try {
@@ -749,13 +757,13 @@ export default function CustomerApp() {
               {/* Secure Delivery OTP Card */}
               <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-[#F4A340] p-3 rounded-2xl text-center shadow-sm">
                 <span className="text-[10px] font-bold text-amber-800 uppercase block">
-                  Delivery Handover OTP
+                  4-Digit Delivery Code
                 </span>
                 <span className="text-2xl font-black font-mono tracking-widest text-[#252B29]">
                   {trackingOtp || activeTrackingOrder.delivery_otp}
                 </span>
-                <span className="text-[9px] text-gray-500 block mt-0.5">
-                  Share with rider upon arrival
+                <span className="text-[9px] text-gray-600 block mt-0.5">
+                  Tell this code to your rider at delivery
                 </span>
               </div>
             </div>
@@ -909,7 +917,6 @@ export default function CustomerApp() {
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
-                  loadStoreProducts(selectedStore.slug, selectedCategory?.id, e.target.value);
                 }}
                 className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#14533D] shadow-sm"
               />
@@ -952,16 +959,23 @@ export default function CustomerApp() {
 
             {/* Product Cards Grid with Real Inventory Availability */}
             {productsLoading ? (
-              <div className="text-center py-12 text-gray-500 text-sm">
-                Loading grocery items from {selectedStore.name}...
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <ProductCardSkeleton key={idx} />
+                ))}
               </div>
             ) : products.length === 0 ? (
-              <div className="text-center py-16 bg-white rounded-2xl border border-dashed p-8">
-                <ShoppingBag className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-                <div className="text-gray-500 text-sm font-semibold">
-                  No grocery items found matching your filter.
-                </div>
-              </div>
+              <EmptyState
+                icon={<ShoppingBag className="w-8 h-8 text-[#14533D]" />}
+                title="No Grocery Items Found"
+                description={`No items match your active filters in ${selectedStore.name}. Try selecting another category or clearing search filters.`}
+                actionLabel="Clear Filters"
+                onAction={() => {
+                  setSelectedCategory(null);
+                  setSearchQuery('');
+                  loadStoreProducts(selectedStore.slug);
+                }}
+              />
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                 {products.map((item) => {
@@ -1127,14 +1141,14 @@ export default function CustomerApp() {
                     Nearby Supermarkets in {currentLocality.name.split(',')[0]}
                   </h2>
                   <p className="text-xs text-gray-500">
-                    Strict multi-supermarket isolation • Independent pricing & verified live stock
+                    Fresh groceries &amp; daily essentials from trusted local stores near you
                   </p>
                 </div>
               </div>
 
               {loading ? (
                 <div className="text-center py-12 text-gray-500 text-sm">
-                  Locating verified supermarkets in your delivery zone...
+                  Finding nearby supermarkets...
                 </div>
               ) : stores.length === 0 ? (
                 <div className="text-center py-12 bg-white rounded-2xl border border-dashed p-8">
@@ -1346,10 +1360,17 @@ export default function CustomerApp() {
             {/* Cart Items List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-gray-100">
               {Object.keys(cart).length === 0 ? (
-                <div className="h-64 flex flex-col items-center justify-center text-gray-400 text-sm">
-                  <ShoppingCart className="w-12 h-12 text-gray-200 mb-2" />
-                  <span>Your basket is empty</span>
-                </div>
+                <EmptyState
+                  icon={<ShoppingCart className="w-8 h-8 text-[#14533D]" />}
+                  title="Your Basket is Empty"
+                  description="Add items from fresh produce, dairy, staples, and snacks to begin checkout."
+                  actionLabel="Browse Supermarkets"
+                  onAction={() => {
+                    setIsCartDrawerOpen(false);
+                    setSelectedStore(null);
+                    setActiveTab('home');
+                  }}
+                />
               ) : (
                 Object.values(cart).map(({ product, quantity }) => (
                   <div key={product.id} className="pt-2 flex items-center justify-between gap-2">
@@ -1498,8 +1519,8 @@ export default function CustomerApp() {
           <Card className="max-w-lg w-full bg-white p-6 rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex justify-between items-center border-b pb-3">
               <div>
-                <h3 className="text-lg font-bold text-[#252B29]">Review & Settle Order</h3>
-                <p className="text-xs text-gray-500">Supermarket: {cartStoreName}</p>
+                <h3 className="text-lg font-bold text-[#252B29]">Check &amp; Place Your Order</h3>
+                <p className="text-xs text-gray-500">From: {cartStoreName}</p>
               </div>
               <button
                 onClick={() => setIsCheckoutModalOpen(false)}
@@ -1535,7 +1556,7 @@ export default function CustomerApp() {
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { id: 'cash_on_delivery', label: 'Cash on Delivery', icon: Banknote },
-                  { id: 'upi', label: 'UPI QR / UTR', icon: QrCode },
+                  { id: 'upi', label: 'UPI / QR Code', icon: QrCode },
                   { id: 'card', label: 'Card / NetBank', icon: CreditCard },
                 ].map((mode) => {
                   const Icon = mode.icon;
@@ -1566,7 +1587,7 @@ export default function CustomerApp() {
                   </div>
                   <input
                     type="text"
-                    placeholder="Enter UPI UTR / Reference (e.g. 431289123456)"
+                    placeholder="Payment Reference Number (12 digits from UPI app)"
                     value={upiUtrInput}
                     onChange={(e) => setUpiUtrInput(e.target.value)}
                     className="w-full p-2 border rounded-lg text-xs font-mono bg-white focus:outline-none"
@@ -1595,8 +1616,8 @@ export default function CustomerApp() {
                   ₹{quote.summary.total_amount}
                 </div>
               </div>
-              <div className="text-right text-[11px] text-gray-500">
-                ⚡ Target: 20–45 Mins
+              <div className="text-right text-[11px] text-emerald-700 font-semibold">
+                ⚡ Delivered in 20–45 Mins
               </div>
             </div>
 

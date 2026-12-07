@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Dexie, { type EntityTable } from 'dexie';
 import { Navbar, Card, Button, UnauthorizedScreen } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
@@ -920,6 +920,26 @@ export default function POSApp() {
     setCurrentShift(null);
   };
 
+  const categories = useMemo(
+    () => ['All', ...new Set(products.map((p) => p.category))],
+    [products]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return products.filter((p) => {
+      const matchesCategory = selectedCategory === 'All' || p.category === selectedCategory;
+      if (!matchesCategory) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.barcode.includes(searchQuery) ||
+        p.name_or.includes(searchQuery) ||
+        p.sku.toLowerCase().includes(q)
+      );
+    });
+  }, [products, selectedCategory, searchQuery]);
+
   if (!user) {
     return (
       <div className="min-h-screen bg-[#1c2321] flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
@@ -931,7 +951,7 @@ export default function POSApp() {
             OdiaMart POS Terminal
           </h2>
           <p className="mt-1 text-sm text-gray-400">
-            Rapid Cashier Billing • Offline IndexedDB • Shift Reconciliation
+            Fast Counter Billing • Works Offline Too • Easy Cash Tally
           </p>
         </div>
 
@@ -998,17 +1018,6 @@ export default function POSApp() {
     );
   }
 
-  const categories = ['All', ...new Set(products.map((p) => p.category))];
-  const filteredProducts = products.filter((p) => {
-    const matchesCategory = selectedCategory === 'All' || p.category === selectedCategory;
-    const matchesSearch =
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.barcode.includes(searchQuery) ||
-      p.name_or.includes(searchQuery) ||
-      p.sku.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
-
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col font-sans select-none">
       {/* Top Bar with Online/Offline & Shift info */}
@@ -1044,7 +1053,7 @@ export default function POSApp() {
               className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-xs font-bold rounded-full text-white flex items-center gap-1.5 transition shadow"
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Shift Closed — Tap to Open Register</span>
+              <span>Register Closed — Tap to Start Shift</span>
               <span className="text-[10px] bg-amber-950 px-1.5 py-0.5 rounded font-mono">F9</span>
             </button>
           )}
@@ -1230,7 +1239,7 @@ export default function POSApp() {
               <div className="flex items-center gap-2">
                 <ShoppingCart className="w-4 h-4 text-[#14533D]" />
                 <h3 className="font-bold text-sm text-[#252B29]">
-                  Active Cart ({cart.length} items)
+                  Current Bill ({cart.length} {cart.length === 1 ? 'item' : 'items'})
                 </h3>
               </div>
               {cart.length > 0 && (
@@ -1534,7 +1543,7 @@ export default function POSApp() {
           <Card className="max-w-lg w-full bg-white p-6 rounded-2xl shadow-2xl">
             <div className="flex justify-between items-center pb-3 border-b">
               <div>
-                <h3 className="text-lg font-bold text-[#252B29]">Payment Settlement</h3>
+                <h3 className="text-lg font-bold text-[#252B29]">Take Payment</h3>
                 <p className="text-xs text-gray-500">Customer: {customerName}</p>
               </div>
               <div className="text-right">
@@ -1574,21 +1583,51 @@ export default function POSApp() {
             <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-3">
               {paymentMode === 'cash' && (
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700">
-                    Cash Tendered from Customer (₹)
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-gray-700">
+                      Cash Given by Customer (₹)
+                    </label>
+                    <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">
+                      Quick Notes
+                    </span>
+                  </div>
+
+                  {/* Touchscreen Quick Presets */}
+                  <div className="grid grid-cols-4 gap-1.5 my-2">
+                    <button
+                      type="button"
+                      onClick={() => setCashTendered(roundedGrandTotal.toString())}
+                      className="py-2 px-1.5 bg-[#14533D] text-white rounded-xl text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer"
+                    >
+                      Exact (₹{roundedGrandTotal})
+                    </button>
+                    {[100, 200, 500, 1000, 2000]
+                      .filter((val) => val >= roundedGrandTotal || val === 500)
+                      .slice(0, 3)
+                      .map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setCashTendered(val.toString())}
+                          className="py-2 px-1.5 bg-white hover:bg-gray-100 border border-gray-300 text-gray-800 rounded-xl text-xs font-bold shadow-xs transition active:scale-95 cursor-pointer"
+                        >
+                          ₹{val}
+                        </button>
+                      ))}
+                  </div>
+
                   <input
                     type="number"
                     autoFocus
                     placeholder={roundedGrandTotal.toString()}
                     value={cashTendered}
                     onChange={(e) => setCashTendered(e.target.value)}
-                    className="mt-1 w-full text-xl font-bold border-2 border-gray-300 rounded-lg p-2.5 focus:border-[#14533D] focus:outline-none"
+                    className="mt-1 w-full text-xl font-bold border-2 border-gray-300 rounded-xl p-2.5 focus:border-[#14533D] focus:outline-none"
                   />
                   {cashTendered && parseFloat(cashTendered) >= roundedGrandTotal && (
-                    <div className="mt-2 text-sm font-bold text-emerald-800 bg-emerald-50 p-2 rounded-lg border border-emerald-200 flex justify-between">
+                    <div className="mt-2 text-sm font-bold text-emerald-900 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 flex justify-between items-center">
                       <span>Change to Return:</span>
-                      <span>₹{(parseFloat(cashTendered) - roundedGrandTotal).toFixed(2)}</span>
+                      <span className="text-base font-extrabold text-[#14533D]">₹{(parseFloat(cashTendered) - roundedGrandTotal).toFixed(2)}</span>
                     </div>
                   )}
                 </div>
@@ -1597,7 +1636,7 @@ export default function POSApp() {
               {paymentMode === 'upi' && (
                 <div>
                   <label className="block text-xs font-semibold text-gray-700">
-                    UPI Transaction UTR / Ref Number
+                    UPI Payment Reference Number
                   </label>
                   <input
                     type="text"
