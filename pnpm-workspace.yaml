@@ -4,3 +4,5 @@ packages:
 linkWorkspacePackages: true
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - vite@8.4.2
