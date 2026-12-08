@@ -70,6 +70,12 @@ export class OdiaMartApiClient {
       this.baseUrl = baseUrl;
     } else if (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL) {
       this.baseUrl = (import.meta as any).env.VITE_API_BASE_URL;
+    } else if (
+      typeof window !== 'undefined' &&
+      window.location?.origin &&
+      !['localhost', '127.0.0.1'].includes(window.location.hostname)
+    ) {
+      this.baseUrl = `${window.location.origin}/api/v1`;
     } else {
       this.baseUrl = 'http://localhost:8000/api/v1';
     }

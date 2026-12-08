@@ -3,21 +3,26 @@
   "version": "1.0.0",
   "private": true,
   "description": "OdiaMart - Multi-Supermarket Grocery Marketplace with Quick Delivery",
+  "workspaces": [
+    "packages/*",
+    "frontend/*"
+  ],
   "scripts": {
     "dev:admin": "pnpm --filter @odiamart/app-admin dev",
     "dev:store": "pnpm --filter @odiamart/app-store dev",
     "dev:pos": "pnpm --filter @odiamart/app-pos dev",
     "dev:customer": "pnpm --filter @odiamart/app-customer dev",
     "dev:delivery": "pnpm --filter @odiamart/app-delivery dev",
-    "build": "pnpm -r --if-present run build",
+    "build": "node scripts/build.mjs",
+    "build:workspaces": "pnpm -r --if-present run build",
     "test": "vitest run"
   },
   "dependencies": {
-    "@odiamart/api-client": "workspace:*",
-    "@odiamart/i18n": "workspace:*",
-    "@odiamart/types": "workspace:*",
-    "@odiamart/ui": "workspace:*",
-    "@odiamart/utilities": "workspace:*",
+    "@odiamart/api-client": "*",
+    "@odiamart/i18n": "*",
+    "@odiamart/types": "*",
+    "@odiamart/ui": "*",
+    "@odiamart/utilities": "*",
     "dexie": "^4.0.11",
     "lucide-react": "^1.16.0",
     "react": "^18.3.1",

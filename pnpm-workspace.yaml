@@ -1,5 +1,6 @@
 packages:
   - 'packages/*'
   - 'frontend/*'
+linkWorkspacePackages: true
 allowBuilds:
   esbuild: true

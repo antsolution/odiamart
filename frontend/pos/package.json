@@ -9,11 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@odiamart/api-client": "workspace:*",
-    "@odiamart/i18n": "workspace:*",
-    "@odiamart/types": "workspace:*",
-    "@odiamart/ui": "workspace:*",
-    "@odiamart/utilities": "workspace:*",
+    "@odiamart/api-client": "*",
+    "@odiamart/i18n": "*",
+    "@odiamart/types": "*",
+    "@odiamart/ui": "*",
+    "@odiamart/utilities": "*",
     "dexie": "^4.0.11",
     "lucide-react": "^1.16.0",
     "react": "^18.3.1",
