@@ -38,7 +38,7 @@ return new class extends Migration
             $table->decimal('total_earnings', 10, 2)->default(0.00);
             $table->timestamps();
 
-            $table->index(['is_online', 'verification_status', 'active_status']);
+            $table->index(['is_online', 'verification_status', 'active_status'], 'dp_online_verify_active_idx');
             $table->index(['current_latitude', 'current_longitude']);
         });
 
