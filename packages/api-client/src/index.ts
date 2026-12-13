@@ -799,6 +799,51 @@ export class OdiaMartApiClient {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+
+    // Online Customer Orders & Dispatch (Store Fulfillment)
+    getOrders: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+      const query = new URLSearchParams();
+      if (params?.status) query.append('status', params.status);
+      if (params?.search) query.append('search', params.search);
+      if (params?.page) query.append('page', params.page.toString());
+      if (params?.per_page) query.append('per_page', params.per_page.toString());
+      return this.request<{
+        success: boolean;
+        data: { data: Order[]; total: number; current_page: number; last_page: number };
+      }>(`/store/orders?${query.toString()}`);
+    },
+
+    transitionOrder: (
+      orderNumber: string,
+      payload: { status: string; reason?: string; notes?: string; rider_id?: number }
+    ) =>
+      this.request<ApiResponse<{ order: Order }>>(`/orders/${orderNumber}/transition`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+
+    getOrderCandidates: (orderNumber: string) =>
+      this.request<{
+        success: boolean;
+        order_number: string;
+        candidates_count: number;
+        data: DeliveryPartner[];
+      }>(`/dispatch/candidates/${orderNumber}`),
+
+    autoAssignRider: (orderNumber: string) =>
+      this.request<ApiResponse<DeliveryAssignment>>(`/dispatch/auto-assign/${orderNumber}`, {
+        method: 'POST',
+      }),
+
+    assignRiderManually: (payload: {
+      order_number: string;
+      delivery_partner_id: number;
+      timeout_seconds?: number;
+    }) =>
+      this.request<ApiResponse<DeliveryAssignment>>('/dispatch/assign-manual', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   };
 
   // Phase 6: POS Terminal APIs

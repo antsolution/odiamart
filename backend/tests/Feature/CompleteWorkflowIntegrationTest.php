@@ -708,10 +708,10 @@ class CompleteWorkflowIntegrationTest extends TestCase
             'total_amount' => 344.00,
         ]);
 
-        // Attempt invalid skip: confirmed -> delivered (must be rejected)
+        // Attempt invalid skip: confirmed -> packed (skipping accepted & picking must be rejected)
         $res = $this->actingAs($this->storeOwner)
             ->postJson("/api/v1/orders/{$order->order_number}/transition", [
-                'status' => 'delivered',
+                'status' => 'packed',
             ]);
 
         $res->assertStatus(422);

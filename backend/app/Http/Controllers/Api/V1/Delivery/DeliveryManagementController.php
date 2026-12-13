@@ -9,6 +9,7 @@ use App\Models\DeliveryPricing;
 use App\Models\Order;
 use App\Models\RiderAvailability;
 use App\Models\RiderDocument;
+use App\Policies\OrderPolicy;
 use App\Services\Delivery\DispatchService;
 use App\Services\Delivery\EtaEstimationService;
 use App\Services\Routing\RoutingManager;
@@ -532,6 +533,15 @@ class DeliveryManagementController extends Controller
     public function getCandidates(Request $request, string $orderNumber): JsonResponse
     {
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
+
+        $user = $request->user();
+        if (!$user->isPlatformStaff() && !(new OrderPolicy())->belongsToOrderStore($user, $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You cannot inspect dispatch candidates for another store.',
+            ], 403);
+        }
+
         $candidates = $this->dispatchService->findCandidates($order);
 
         return response()->json([
@@ -551,6 +561,14 @@ class DeliveryManagementController extends Controller
         ]);
 
         $order = Order::where('order_number', $validated['order_number'])->firstOrFail();
+
+        $user = $request->user();
+        if (!$user->isPlatformStaff() && !(new OrderPolicy())->belongsToOrderStore($user, $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You cannot assign riders for another store.',
+            ], 403);
+        }
 
         try {
             $assignment = $this->dispatchService->assignManually(
@@ -575,6 +593,14 @@ class DeliveryManagementController extends Controller
     public function autoAssign(Request $request, string $orderNumber): JsonResponse
     {
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
+
+        $user = $request->user();
+        if (!$user->isPlatformStaff() && !(new OrderPolicy())->belongsToOrderStore($user, $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You cannot auto-assign riders for another store.',
+            ], 403);
+        }
 
         $assignment = $this->dispatchService->autoAssign($order);
 

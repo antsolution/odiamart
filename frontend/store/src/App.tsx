@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal, VerificationBanner, ProductCard } from '@odiamart/ui';
+import { Navbar, Card, Button, Badge, UnauthorizedScreen, Input, Modal, VerificationBanner, ProductCard, StatusToast, type ToastNotice } from '@odiamart/ui';
 import { apiClient } from '@odiamart/api-client';
 import type {
+  DeliveryPartner,
+  Order,
   Product,
   ProductVariant,
   Store,
@@ -25,6 +27,7 @@ export default function StoreApp() {
   const [email, setEmail] = useState('owner.utkal@odiamart.com');
   const [password, setPassword] = useState('Password@123');
   const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
 
   // Store & Branch Data
   const [store, setStore] = useState<Store | null>(null);
@@ -32,8 +35,18 @@ export default function StoreApp() {
   const [documents, setDocuments] = useState<StoreDocument[]>([]);
   const [staff, setStaff] = useState<StoreStaff[]>([]);
   const [activeTab, setActiveTab] = useState<
-    'profile' | 'branches' | 'products' | 'catalogue' | 'inventory' | 'purchasing' | 'analytics' | 'documents' | 'staff'
-  >('profile');
+    'orders' | 'profile' | 'branches' | 'products' | 'catalogue' | 'inventory' | 'purchasing' | 'analytics' | 'documents' | 'staff'
+  >('orders');
+
+  // Online Customer Orders & Rider Dispatch State
+  const [storeOrders, setStoreOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'active' | 'all' | 'delivered' | 'cancelled'>('active');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderActionId, setOrderActionId] = useState<string | null>(null);
+  const [riderModalOrder, setRiderModalOrder] = useState<Order | null>(null);
+  const [riderCandidates, setRiderCandidates] = useState<DeliveryPartner[]>([]);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
 
   // Phase 11: Store Analytics State
   const [storeAnalytics, setStoreAnalytics] = useState<StoreAnalyticsMetrics | null>(null);
@@ -231,9 +244,95 @@ export default function StoreApp() {
         if (storeData.uuid) {
           apiClient.setStoreId(storeData.uuid);
         }
+        loadStoreOrders('active');
       }
     } catch {
       handleLogout();
+    }
+  };
+
+  const loadStoreOrders = async (status = orderStatusFilter, search = orderSearch) => {
+    setOrdersLoading(true);
+    try {
+      const res = await apiClient.store.getOrders({
+        status,
+        search: search || undefined,
+      });
+      if (res.success) {
+        setStoreOrders(res.data?.data || []);
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Could not load online orders.' });
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+
+  const handleOrderStep = async (orderNumber: string, nextStatus: string, reason?: string) => {
+    setOrderActionId(orderNumber);
+    try {
+      const res = await apiClient.store.transitionOrder(orderNumber, {
+        status: nextStatus,
+        reason,
+      });
+      if (res.success) {
+        setToast({ type: 'success', message: `Order #${orderNumber} updated to "${nextStatus.replace(/_/g, ' ')}".` });
+        loadStoreOrders();
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Failed to update order status.' });
+    } finally {
+      setOrderActionId(null);
+    }
+  };
+
+  const handleAutoAssignRider = async (orderNumber: string) => {
+    setOrderActionId(orderNumber);
+    try {
+      const res = await apiClient.store.autoAssignRider(orderNumber);
+      if (res.success) {
+        setToast({ type: 'success', message: `Rider requested for Order #${orderNumber}!` });
+        loadStoreOrders();
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'No nearby online riders right now.' });
+    } finally {
+      setOrderActionId(null);
+    }
+  };
+
+  const openManualRiderModal = async (order: Order) => {
+    setRiderModalOrder(order);
+    setCandidatesLoading(true);
+    try {
+      const res = await apiClient.store.getOrderCandidates(order.order_number);
+      if (res.success) {
+        setRiderCandidates(res.data || []);
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Could not load riders.' });
+    } finally {
+      setCandidatesLoading(false);
+    }
+  };
+
+  const handleManualAssignRider = async (riderId: number) => {
+    if (!riderModalOrder) return;
+    setOrderActionId(riderModalOrder.order_number);
+    try {
+      const res = await apiClient.store.assignRiderManually({
+        order_number: riderModalOrder.order_number,
+        delivery_partner_id: riderId,
+      });
+      if (res.success) {
+        setToast({ type: 'success', message: `Order #${riderModalOrder.order_number} offered to selected rider.` });
+        setRiderModalOrder(null);
+        loadStoreOrders();
+      }
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Could not assign rider.' });
+    } finally {
+      setOrderActionId(null);
     }
   };
 
@@ -959,6 +1058,7 @@ export default function StoreApp() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
+      <StatusToast toast={toast} onDismiss={() => setToast(null)} />
       <Navbar
         appName="Store Portal"
         user={user}
@@ -998,6 +1098,20 @@ export default function StoreApp() {
 
         {/* Dashboard Tabs */}
         <div className="flex border-b border-gray-200 mb-6 gap-3 overflow-x-auto pb-1">
+          <button
+            onClick={() => {
+              setActiveTab('orders');
+              loadStoreOrders();
+            }}
+            className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+              activeTab === 'orders'
+                ? 'border-[#14533D] text-[#14533D]'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            🛍️ Online Orders ({storeOrders.length})
+          </button>
+
           <button
             onClick={() => setActiveTab('profile')}
             className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
@@ -1119,6 +1233,234 @@ export default function StoreApp() {
             My Staff ({staff.length})
           </button>
         </div>
+
+        {/* TAB 0: Live Online Orders & Packing */}
+        {activeTab === 'orders' && (
+          <div className="space-y-4">
+            <Card>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+                <div>
+                  <h2 className="text-lg font-bold text-[#252B29]">Incoming Online Orders</h2>
+                  <p className="text-xs text-gray-500">
+                    Accept customer orders, pack items, and send a delivery rider from here.
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => loadStoreOrders()} isLoading={ordersLoading}>
+                  🔄 Refresh Orders
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                <div className="flex gap-2">
+                  {[
+                    { id: 'active', label: 'Needs Action / Active' },
+                    { id: 'delivered', label: 'Delivered' },
+                    { id: 'cancelled', label: 'Cancelled' },
+                    { id: 'all', label: 'All Orders' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => {
+                        setOrderStatusFilter(f.id as any);
+                        loadStoreOrders(f.id as any, orderSearch);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        orderStatusFilter === f.id
+                          ? 'bg-[#14533D] text-white'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Order # or customer phone..."
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadStoreOrders(orderStatusFilter, orderSearch)}
+                    className="px-3 py-1.5 border rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                  />
+                  <Button size="sm" variant="primary" onClick={() => loadStoreOrders(orderStatusFilter, orderSearch)}>
+                    Search
+                  </Button>
+                </div>
+              </div>
+            </Card>
+
+            {ordersLoading ? (
+              <Card className="text-center py-10 text-xs text-gray-500">Loading customer orders...</Card>
+            ) : storeOrders.length === 0 ? (
+              <Card className="text-center py-12 space-y-2">
+                <div className="text-3xl">🛍️</div>
+                <div className="font-bold text-sm text-[#252B29]">No online orders right now</div>
+                <p className="text-xs text-gray-500">
+                  When customers order from your store online, they will appear here ready to pack.
+                </p>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {storeOrders.map((ord) => {
+                  const status = ord.order_lifecycle_status || ord.status;
+                  const busy = orderActionId === ord.order_number;
+                  return (
+                    <Card key={ord.id} className="space-y-3 border-l-4 border-l-[#14533D]">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-extrabold text-sm text-[#252B29]">#{ord.order_number}</div>
+                          <div className="text-xs text-gray-600 mt-0.5">
+                            {ord.customer_name} • {ord.customer_phone}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            📍 {ord.delivery_address_snapshot?.address_line1 || 'Customer Address'} ({ord.delivery_pincode})
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <Badge status={status} />
+                          <div className="text-sm font-black text-[#14533D] mt-1">₹{ord.total_amount}</div>
+                          <div className="text-[10px] text-gray-500 uppercase">
+                            {ord.payment_method === 'cash_on_delivery' ? 'Cash on Delivery' : 'Paid Online'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Items summary */}
+                      <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 space-y-1 text-xs">
+                        {(ord.items || []).map((item: any) => (
+                          <div key={item.id} className="flex justify-between">
+                            <span className="font-medium text-gray-800">
+                              {item.quantity} × {item.product_name}
+                            </span>
+                            <span className="font-mono text-gray-700">₹{item.total_amount}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Next Action Buttons */}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {['placed', 'confirmed'].includes(status) && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              isLoading={busy}
+                              onClick={() => handleOrderStep(ord.order_number, 'accepted')}
+                            >
+                              ✓ Accept Order
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              isLoading={busy}
+                              onClick={() => handleOrderStep(ord.order_number, 'rejected', 'Store unavailable')}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+
+                        {status === 'accepted' && (
+                          <Button
+                            size="sm"
+                            variant="saffron"
+                            isLoading={busy}
+                            onClick={() => handleOrderStep(ord.order_number, 'picking')}
+                          >
+                            📦 Start Packing
+                          </Button>
+                        )}
+
+                        {status === 'picking' && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            isLoading={busy}
+                            onClick={() => handleOrderStep(ord.order_number, 'packed')}
+                          >
+                            ✓ Mark Packed &amp; Ready
+                          </Button>
+                        )}
+
+                        {status === 'packed' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="saffron"
+                              isLoading={busy}
+                              onClick={() => handleAutoAssignRider(ord.order_number)}
+                            >
+                              🛵 Auto-Assign Rider
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              isLoading={busy}
+                              onClick={() => openManualRiderModal(ord)}
+                            >
+                              Choose Rider
+                            </Button>
+                          </>
+                        )}
+
+                        {['rider_assigned', 'picked_up', 'out_for_delivery'].includes(status) && (
+                          <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
+                            🛵 Rider assigned — Customer 4-digit code: <strong className="font-mono">{ord.delivery_otp}</strong>
+                          </span>
+                        )}
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Manual Rider Picker Modal */}
+            {riderModalOrder && (
+              <Modal
+                isOpen={true}
+                onClose={() => setRiderModalOrder(null)}
+                title={`Choose Rider for #${riderModalOrder.order_number}`}
+              >
+                <div className="space-y-3 text-xs">
+                  {candidatesLoading ? (
+                    <div className="py-6 text-center text-gray-500">Finding nearby online riders...</div>
+                  ) : riderCandidates.length === 0 ? (
+                    <div className="py-6 text-center text-gray-500">
+                      No online riders found nearby right now. Ask a rider to go On Duty in the Delivery app.
+                    </div>
+                  ) : (
+                    riderCandidates.map((cand: any) => (
+                      <div
+                        key={cand.id}
+                        className="p-3 border rounded-xl flex items-center justify-between gap-2 bg-gray-50"
+                      >
+                        <div>
+                          <div className="font-bold text-[#252B29]">
+                            {cand.user?.name || cand.rider_code} ({cand.rider_code})
+                          </div>
+                          <div className="text-gray-500">
+                            {cand.vehicle_type} • ⭐ {cand.rating || 5} • {cand.phone}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          isLoading={orderActionId === riderModalOrder.order_number}
+                          onClick={() => handleManualAssignRider(cand.id)}
+                        >
+                          Assign Rider
+                        </Button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Modal>
+            )}
+          </div>
+        )}
 
         {/* TAB 1: Profile & Compliance */}
         {activeTab === 'profile' && (

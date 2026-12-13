@@ -78,7 +78,22 @@ class MarketingController extends Controller
     public function updateBanner(Request $request, int $id): JsonResponse
     {
         $banner = Banner::findOrFail($id);
-        $banner->update($request->all());
+
+        $validated = $request->validate([
+            'title' => 'sometimes|string|max:255',
+            'title_or' => 'nullable|string|max:255',
+            'image_url' => 'sometimes|string|url',
+            'link_url' => 'nullable|string',
+            'link_type' => 'nullable|in:store,category,product,external,none',
+            'link_id' => 'nullable|integer',
+            'placement' => 'sometimes|in:home_hero,category_banner,store_hero,checkout_banner',
+            'sort_order' => 'nullable|integer',
+            'is_active' => 'nullable|boolean',
+            'starts_at' => 'nullable|date',
+            'expires_at' => 'nullable|date',
+        ]);
+
+        $banner->update($validated);
 
         return response()->json([
             'success' => true,

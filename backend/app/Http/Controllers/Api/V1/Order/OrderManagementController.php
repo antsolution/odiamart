@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Order;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderSubstitution;
+use App\Policies\OrderPolicy;
 use App\Services\OrderPaymentService;
 use App\Services\OrderStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +16,8 @@ class OrderManagementController extends Controller
 {
     public function __construct(
         protected OrderPaymentService $orderPaymentService,
-        protected OrderStateMachine $stateMachine
+        protected OrderStateMachine $stateMachine,
+        protected OrderPolicy $orderPolicy
     ) {}
 
     /**
@@ -70,7 +72,7 @@ class OrderManagementController extends Controller
     /**
      * Get detailed order state, items, payments, refunds, and history.
      */
-    public function show(string $orderNumber): JsonResponse
+    public function show(Request $request, string $orderNumber): JsonResponse
     {
         $order = Order::where('order_number', $orderNumber)
             ->with([
@@ -85,6 +87,13 @@ class OrderManagementController extends Controller
                 'rider',
             ])
             ->firstOrFail();
+
+        if (!$this->orderPolicy->view($request->user(), $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to view this order.',
+            ], 403);
+        }
 
         return response()->json([
             'success' => true,
@@ -105,6 +114,13 @@ class OrderManagementController extends Controller
         ]);
 
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
+
+        if (!$this->orderPolicy->transition($request->user(), $order, $validated['status'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to transition this order to ' . $validated['status'] . '.',
+            ], 403);
+        }
 
         try {
             $updated = $this->stateMachine->transition(
@@ -151,6 +167,13 @@ class OrderManagementController extends Controller
 
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
 
+        if (!$this->orderPolicy->refund($request->user(), $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to issue refunds for this order.',
+            ], 403);
+        }
+
         try {
             $refund = $this->orderPaymentService->processRefund(
                 $order,
@@ -189,6 +212,13 @@ class OrderManagementController extends Controller
 
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
 
+        if (!$this->orderPolicy->proposeSubstitution($request->user(), $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to propose substitutions for this order.',
+            ], 403);
+        }
+
         try {
             $sub = $this->orderPaymentService->proposeSubstitution(
                 $order,
@@ -222,7 +252,14 @@ class OrderManagementController extends Controller
             'accept' => 'required|boolean',
         ]);
 
-        $substitution = OrderSubstitution::findOrFail($id);
+        $substitution = OrderSubstitution::with('order')->findOrFail($id);
+
+        if (!$substitution->order || !$this->orderPolicy->respondSubstitution($request->user(), $substitution->order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to respond to this substitution.',
+            ], 403);
+        }
 
         $updated = $this->orderPaymentService->respondToSubstitution($substitution, $validated['accept']);
 
@@ -259,9 +296,17 @@ class OrderManagementController extends Controller
     /**
      * Get order status transition history audit trail.
      */
-    public function getStatusHistory(string $orderNumber): JsonResponse
+    public function getStatusHistory(Request $request, string $orderNumber): JsonResponse
     {
         $order = Order::where('order_number', $orderNumber)->firstOrFail();
+
+        if (!$this->orderPolicy->view($request->user(), $order)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Forbidden: You are not authorized to view status history for this order.',
+            ], 403);
+        }
+
         $history = $order->statusHistory()->with('changedByUser')->get();
 
         return response()->json([

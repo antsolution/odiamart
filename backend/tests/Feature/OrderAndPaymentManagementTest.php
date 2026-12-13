@@ -351,10 +351,10 @@ class OrderAndPaymentManagementTest extends TestCase
             'total_amount' => 344.00,
         ]);
 
-        // Attempting to jump from confirmed straight to delivered!
-        $response = $this->actingAs($this->customer)
+        // Attempting to jump from confirmed straight to packed (skipping accepted & picking)!
+        $response = $this->actingAs($this->storeOwner)
             ->postJson("/api/v1/orders/{$order->order_number}/transition", [
-                'status' => 'delivered',
+                'status' => 'packed',
             ]);
 
         $response->assertStatus(422)

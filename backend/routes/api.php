@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\Store\StoreCatalogueController;
 use App\Http\Controllers\Api\V1\Store\StoreDocumentController;
 use App\Http\Controllers\Api\V1\Store\StoreGoodsReceiptController;
 use App\Http\Controllers\Api\V1\Store\StoreInventoryController;
+use App\Http\Controllers\Api\V1\Store\StoreOrderController;
 use App\Http\Controllers\Api\V1\Store\StoreProfileController;
 use App\Http\Controllers\Api\V1\Store\StorePurchaseOrderController;
 use App\Http\Controllers\Api\V1\Store\StoreRegistrationController;
@@ -222,6 +223,10 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:inventory.adjust');
             Route::get('/goods-receipts/{id}', [StoreGoodsReceiptController::class, 'show'])
                 ->middleware('permission:inventory.view');
+
+            // Online Customer Orders (Store Fulfillment)
+            Route::get('/orders', [StoreOrderController::class, 'index'])
+                ->middleware('role:super_admin,operations_admin,store_owner,store_manager,order_picker,delivery_manager,cashier');
         });
 
     // Protected Marketplace Administration (SuperAdmin & AdminStaff)
@@ -454,41 +459,47 @@ Route::prefix('v1')->group(function () {
         Route::get('/earnings', [DeliveryManagementController::class, 'getEarnings']);
     });
 
-    Route::prefix('dispatch')->middleware(['auth:sanctum'])->group(function () {
-        Route::get('/candidates/{orderNumber}', [DeliveryManagementController::class, 'getCandidates']);
-        Route::post('/assign-manual', [DeliveryManagementController::class, 'assignManually']);
-        Route::post('/auto-assign/{orderNumber}', [DeliveryManagementController::class, 'autoAssign']);
-        Route::get('/monitor', [DeliveryManagementController::class, 'getDispatchMonitor']);
-        Route::post('/eta', [DeliveryManagementController::class, 'calculateEta']);
-    });
+    Route::prefix('dispatch')
+        ->middleware(['auth:sanctum', 'role:super_admin,operations_admin,store_owner,store_manager,delivery_manager'])
+        ->group(function () {
+            Route::get('/candidates/{orderNumber}', [DeliveryManagementController::class, 'getCandidates']);
+            Route::post('/assign-manual', [DeliveryManagementController::class, 'assignManually']);
+            Route::post('/auto-assign/{orderNumber}', [DeliveryManagementController::class, 'autoAssign']);
+            Route::post('/eta', [DeliveryManagementController::class, 'calculateEta']);
+
+            Route::get('/monitor', [DeliveryManagementController::class, 'getDispatchMonitor'])
+                ->middleware('role:super_admin,operations_admin');
+        });
 
     // ==========================================
     // Phase 10: Commissions & Financial Management
     // ==========================================
-    Route::prefix('finance')->middleware(['auth:sanctum'])->group(function () {
-        // Commission Rules
-        Route::get('/commission-rules', [FinanceManagementController::class, 'getCommissionRules']);
-        Route::post('/commission-rules', [FinanceManagementController::class, 'createCommissionRule']);
-        Route::put('/commission-rules/{id}', [FinanceManagementController::class, 'updateCommissionRule']);
-        Route::delete('/commission-rules/{id}', [FinanceManagementController::class, 'deleteCommissionRule']);
+    Route::prefix('finance')
+        ->middleware(['auth:sanctum', 'role:super_admin,finance_admin'])
+        ->group(function () {
+            // Commission Rules
+            Route::get('/commission-rules', [FinanceManagementController::class, 'getCommissionRules']);
+            Route::post('/commission-rules', [FinanceManagementController::class, 'createCommissionRule']);
+            Route::put('/commission-rules/{id}', [FinanceManagementController::class, 'updateCommissionRule']);
+            Route::delete('/commission-rules/{id}', [FinanceManagementController::class, 'deleteCommissionRule']);
 
-        // Store Settlements & Payouts
-        Route::get('/settlements', [FinanceManagementController::class, 'getSettlements']);
-        Route::get('/settlements/{id}', [FinanceManagementController::class, 'getSettlement']);
-        Route::post('/settlements/generate', [FinanceManagementController::class, 'generateSettlement']);
-        Route::post('/settlements/{id}/approve', [FinanceManagementController::class, 'approveSettlement']);
-        Route::post('/settlements/{id}/payout', [FinanceManagementController::class, 'initiateSettlementPayout']);
-        Route::get('/payouts', [FinanceManagementController::class, 'getPayouts']);
+            // Store Settlements & Payouts
+            Route::get('/settlements', [FinanceManagementController::class, 'getSettlements']);
+            Route::get('/settlements/{id}', [FinanceManagementController::class, 'getSettlement']);
+            Route::post('/settlements/generate', [FinanceManagementController::class, 'generateSettlement']);
+            Route::post('/settlements/{id}/approve', [FinanceManagementController::class, 'approveSettlement']);
+            Route::post('/settlements/{id}/payout', [FinanceManagementController::class, 'initiateSettlementPayout']);
+            Route::get('/payouts', [FinanceManagementController::class, 'getPayouts']);
 
-        // Financial Ledger & Chart of Accounts
-        Route::get('/ledger', [FinanceManagementController::class, 'getLedger']);
-        Route::get('/accounts', [FinanceManagementController::class, 'getAccounts']);
-        Route::post('/ledger/{id}/reverse', [FinanceManagementController::class, 'reverseLedgerEntry']);
-        Route::get('/ledger/verify-balance', [FinanceManagementController::class, 'verifyTrialBalance']);
+            // Financial Ledger & Chart of Accounts
+            Route::get('/ledger', [FinanceManagementController::class, 'getLedger']);
+            Route::get('/accounts', [FinanceManagementController::class, 'getAccounts']);
+            Route::post('/ledger/{id}/reverse', [FinanceManagementController::class, 'reverseLedgerEntry']);
+            Route::get('/ledger/verify-balance', [FinanceManagementController::class, 'verifyTrialBalance']);
 
-        // Finance Dashboard & Reports
-        Route::get('/dashboard', [FinanceManagementController::class, 'getDashboardMetrics']);
-    });
+            // Finance Dashboard & Reports
+            Route::get('/dashboard', [FinanceManagementController::class, 'getDashboardMetrics']);
+        });
 
     // ==========================================
     // Phase 11: Notifications, Analytics, Support & Marketing
@@ -499,17 +510,22 @@ Route::prefix('v1')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
         Route::post('/{id}/read', [NotificationController::class, 'markAsRead']);
         Route::post('/read-all', [NotificationController::class, 'markAllAsRead']);
-        Route::post('/dispatch-test', [NotificationController::class, 'dispatchTest']);
-        Route::get('/templates', [NotificationController::class, 'getTemplates']);
-        Route::post('/templates', [NotificationController::class, 'saveTemplate']);
+
+        Route::middleware('role:super_admin,operations_admin')->group(function () {
+            Route::post('/dispatch-test', [NotificationController::class, 'dispatchTest']);
+            Route::get('/templates', [NotificationController::class, 'getTemplates']);
+            Route::post('/templates', [NotificationController::class, 'saveTemplate']);
+        });
     });
 
     // 2. Platform & Store Analytics
     Route::prefix('analytics')->middleware(['auth:sanctum'])->group(function () {
-        Route::get('/admin/overview', [AnalyticsController::class, 'adminOverview']);
-        Route::get('/admin/stores', [AnalyticsController::class, 'adminStores']);
-        Route::get('/admin/delivery', [AnalyticsController::class, 'adminDelivery']);
-        Route::get('/admin/products', [AnalyticsController::class, 'adminProducts']);
+        Route::middleware('role:super_admin,operations_admin,finance_admin')->group(function () {
+            Route::get('/admin/overview', [AnalyticsController::class, 'adminOverview']);
+            Route::get('/admin/stores', [AnalyticsController::class, 'adminStores']);
+            Route::get('/admin/delivery', [AnalyticsController::class, 'adminDelivery']);
+            Route::get('/admin/products', [AnalyticsController::class, 'adminProducts']);
+        });
         Route::get('/store/{storeId}', [AnalyticsController::class, 'storeMetrics']);
     });
 
@@ -519,8 +535,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/tickets', [SupportTicketController::class, 'store']);
         Route::get('/tickets/{id}', [SupportTicketController::class, 'show']);
         Route::post('/tickets/{id}/messages', [SupportTicketController::class, 'addMessage']);
-        Route::post('/tickets/{id}/assign', [SupportTicketController::class, 'assign']);
-        Route::post('/tickets/{id}/status', [SupportTicketController::class, 'updateStatus']);
+        Route::post('/tickets/{id}/assign', [SupportTicketController::class, 'assign'])
+            ->middleware('role:super_admin,operations_admin,support_agent');
+        Route::post('/tickets/{id}/status', [SupportTicketController::class, 'updateStatus'])
+            ->middleware('role:super_admin,operations_admin,support_agent');
         Route::post('/tickets/{id}/rate', [SupportTicketController::class, 'rate']);
     });
 
@@ -528,13 +546,15 @@ Route::prefix('v1')->group(function () {
     Route::prefix('marketing')->group(function () {
         // Public / Authenticated Banners
         Route::get('/banners', [MarketingController::class, 'getBanners']);
-        Route::post('/banners', [MarketingController::class, 'createBanner'])->middleware(['auth:sanctum']);
-        Route::put('/banners/{id}', [MarketingController::class, 'updateBanner'])->middleware(['auth:sanctum']);
-        Route::delete('/banners/{id}', [MarketingController::class, 'deleteBanner'])->middleware(['auth:sanctum']);
+        Route::middleware(['auth:sanctum', 'role:super_admin,operations_admin'])->group(function () {
+            Route::post('/banners', [MarketingController::class, 'createBanner']);
+            Route::put('/banners/{id}', [MarketingController::class, 'updateBanner']);
+            Route::delete('/banners/{id}', [MarketingController::class, 'deleteBanner']);
+            Route::post('/coupons', [MarketingController::class, 'createCoupon']);
+        });
 
         // Coupons
         Route::get('/coupons', [MarketingController::class, 'getCoupons']);
-        Route::post('/coupons', [MarketingController::class, 'createCoupon'])->middleware(['auth:sanctum']);
         Route::post('/coupons/validate', [MarketingController::class, 'validateCoupon'])->middleware(['auth:sanctum']);
 
         // Customer Favourites (Authenticated)

@@ -82,15 +82,22 @@ class AnalyticsController extends Controller
     {
         $user = $request->user();
 
-        // Check if user has permission to view this store's analytics
-        if ($user && in_array($user->role, ['store_owner', 'store_manager'])) {
-            $isAssigned = \Illuminate\Support\Facades\DB::table('store_staff')
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated.',
+            ], 401);
+        }
+
+        // Only platform admins or active staff of this store may view its metrics
+        if (!$user->isPlatformStaff()) {
+            $isAssigned = $user->isStoreStaff() && \Illuminate\Support\Facades\DB::table('store_staff')
                 ->where('user_id', $user->id)
                 ->where('store_id', $storeId)
                 ->where('is_active', true)
                 ->exists();
 
-            if (!$isAssigned && $user->role !== 'super_admin') {
+            if (!$isAssigned) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Unauthorized access to this supermarket analytics.',

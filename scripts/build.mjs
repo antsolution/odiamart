@@ -77,16 +77,31 @@ for (const app of apps) {
   }
 }
 
+const apiGatewayPhp = `<?php
+// Forward /api/* requests cleanly into Laravel backend/public/index.php
+$backendIndex = dirname(__DIR__) . '/backend/public/index.php';
+if (!file_exists($backendIndex)) {
+    http_response_code(503);
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'message' => 'OdiaMart API backend directory not found.']);
+    exit;
+}
+$_SERVER['SCRIPT_FILENAME'] = $backendIndex;
+$_SERVER['SCRIPT_NAME'] = '/index.php';
+$_SERVER['PHP_SELF'] = '/index.php';
+require $backendIndex;
+`;
+
 const htaccess = `<IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Serve existing files and directories directly
+  # Route all /api requests through Laravel backend gateway
+  RewriteCond %{REQUEST_URI} ^/api(?:/|$)
+  RewriteRule ^ /api-gateway.php [L,QSA]
+
+  # Serve existing static files and directories directly
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
-  RewriteRule ^ - [L]
-
-  # Do not rewrite API requests to frontend HTML
-  RewriteCond %{REQUEST_URI} ^/api(?:/|$)
   RewriteRule ^ - [L]
 
   # SPA fallbacks for each portal
@@ -98,5 +113,6 @@ const htaccess = `<IfModule mod_rewrite.c>
 </IfModule>
 `;
 
+writeFileSync(path.join(rootDistDir, 'api-gateway.php'), apiGatewayPhp, 'utf8');
 writeFileSync(path.join(rootDistDir, '.htaccess'), htaccess, 'utf8');
 console.log(`\n==> Unified production bundle ready in ${rootDistDir}`);
