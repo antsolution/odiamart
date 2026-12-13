@@ -296,6 +296,7 @@ export default function POSApp() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [barcodeInput, setBarcodeInput] = useState<string>('');
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [mobilePane, setMobilePane] = useState<'catalog' | 'cart'>('catalog');
 
   // Customer Selection
   const [customerName, setCustomerName] = useState<string>('Walk-in Customer');
@@ -1021,47 +1022,47 @@ export default function POSApp() {
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col font-sans select-none">
       {/* Top Bar with Online/Offline & Shift info */}
-      <header className="bg-[#14533D] text-white px-4 py-2.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-[#F4A340] text-[#252B29] font-black rounded-lg flex items-center justify-center text-sm shadow">
+      <header className="bg-[#14533D] text-white px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-md">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 bg-[#F4A340] text-[#252B29] font-black rounded-lg flex items-center justify-center text-sm shadow shrink-0">
             OM
           </div>
-          <div>
-            <div className="font-bold text-sm tracking-wide flex items-center gap-2">
-              <span>OdiaMart POS Terminal #01</span>
-              <span className="text-xs font-normal text-emerald-200">
+          <div className="min-w-0">
+            <div className="font-bold text-xs sm:text-sm tracking-wide flex items-center gap-2 truncate">
+              <span>OdiaMart POS</span>
+              <span className="hidden md:inline text-xs font-normal text-emerald-200 truncate">
                 (Utkal Fresh Mart — Saheed Nagar)
               </span>
             </div>
           </div>
         </div>
 
-        {/* Center: Shift status */}
-        <div className="flex items-center gap-3">
+        {/* Center: Shift status & Connectivity */}
+        <div className="flex items-center gap-1.5 sm:gap-3 order-3 w-full sm:w-auto sm:order-none justify-between sm:justify-start">
           {currentShift ? (
             <button
               onClick={() => setIsCloseShiftModalOpen(true)}
-              className="px-3 py-1 bg-emerald-800/80 hover:bg-emerald-700 text-xs rounded-full border border-emerald-400/40 flex items-center gap-1.5 transition"
+              className="px-2.5 sm:px-3 py-1.5 bg-emerald-800/80 hover:bg-emerald-700 text-[11px] sm:text-xs rounded-full border border-emerald-400/40 flex items-center gap-1.5 transition cursor-pointer touch-manipulation"
             >
-              <Clock className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Shift #{currentShift.id} Active (Opened ₹{currentShift.opening_cash})</span>
-              <span className="text-[10px] bg-emerald-950 px-1.5 py-0.5 rounded text-emerald-200 font-mono">F9</span>
+              <Clock className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span className="truncate max-w-[160px] sm:max-w-none">Shift #{currentShift.id} (₹{currentShift.opening_cash})</span>
+              <span className="hidden sm:inline text-[10px] bg-emerald-950 px-1.5 py-0.5 rounded text-emerald-200 font-mono">F9</span>
             </button>
           ) : (
             <button
               onClick={() => setIsOpenShiftModalOpen(true)}
-              className="px-3 py-1 bg-amber-600 hover:bg-amber-500 text-xs font-bold rounded-full text-white flex items-center gap-1.5 transition shadow"
+              className="px-2.5 sm:px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-[11px] sm:text-xs font-bold rounded-full text-white flex items-center gap-1.5 transition shadow cursor-pointer touch-manipulation"
             >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Register Closed — Tap to Start Shift</span>
-              <span className="text-[10px] bg-amber-950 px-1.5 py-0.5 rounded font-mono">F9</span>
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Start Shift</span>
+              <span className="hidden sm:inline text-[10px] bg-amber-950 px-1.5 py-0.5 rounded font-mono">F9</span>
             </button>
           )}
 
           {/* Sync & Connectivity Status */}
           <button
             onClick={() => setIsSyncModalOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-black/20 hover:bg-black/30 transition border border-white/10"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs bg-black/20 hover:bg-black/30 transition border border-white/10 cursor-pointer touch-manipulation"
           >
             {isOnline ? (
               <span className="flex items-center gap-1 text-emerald-300 font-medium">
@@ -1111,13 +1112,13 @@ export default function POSApp() {
           <div className="h-4 w-px bg-white/20 mx-1"></div>
 
           <div className="flex items-center gap-2">
-            <div className="text-right text-xs">
+            <div className="hidden md:block text-right text-xs">
               <div className="font-semibold leading-tight">{user.name}</div>
               <div className="text-[10px] text-gray-300 capitalize">{user.role.replace('_', ' ')}</div>
             </div>
             <button
               onClick={handleLogout}
-              className="text-xs bg-red-600/80 hover:bg-red-600 px-2.5 py-1 rounded text-white"
+              className="text-xs bg-red-600/80 hover:bg-red-600 px-2.5 py-1.5 rounded-lg text-white cursor-pointer touch-manipulation"
             >
               Exit
             </button>
@@ -1125,10 +1126,37 @@ export default function POSApp() {
         </div>
       </header>
 
+      {/* Mobile Pane Switcher (Items vs Current Bill) */}
+      <div className="lg:hidden sticky top-0 z-20 bg-white border-b border-gray-200 px-3 py-2 grid grid-cols-2 gap-2 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setMobilePane('catalog')}
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition touch-manipulation ${
+            mobilePane === 'catalog'
+              ? 'bg-[#14533D] text-white shadow-xs'
+              : 'bg-gray-100 text-gray-700'
+          }`}
+        >
+          🛍️ Items ({filteredProducts.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('cart')}
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition touch-manipulation flex items-center justify-center gap-1.5 ${
+            mobilePane === 'cart'
+              ? 'bg-[#14533D] text-white shadow-xs'
+              : 'bg-amber-50 text-amber-900 border border-amber-200'
+          }`}
+        >
+          <span>🧾 Bill ({cart.length})</span>
+          <span className="font-black">₹{roundedGrandTotal}</span>
+        </button>
+      </div>
+
       {/* Main Terminal Grid */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex-1 flex flex-col lg:flex-row lg:overflow-hidden pb-20 lg:pb-0">
         {/* Left Section: Catalog, Categories, Barcode Scanner */}
-        <div className="flex-1 flex flex-col p-3 lg:p-4 overflow-hidden">
+        <div className={`flex-1 flex-col p-3 lg:p-4 lg:overflow-hidden ${mobilePane === 'catalog' ? 'flex' : 'hidden lg:flex'}`}>
           {/* Top Control Bar: Barcode Input + Text Search */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2 mb-3">
             <form onSubmit={handleBarcodeSubmit} className="md:col-span-5 relative">
@@ -1138,14 +1166,14 @@ export default function POSApp() {
               <input
                 ref={barcodeInputRef}
                 type="text"
-                placeholder="Scan Barcode / SKU (F2 to focus)..."
+                placeholder="Scan Barcode / SKU (F2)..."
                 value={barcodeInput}
                 onChange={(e) => setBarcodeInput(e.target.value)}
-                className="w-full pl-9 pr-16 py-2.5 bg-white border-2 border-[#14533D] rounded-xl text-sm font-mono shadow-sm focus:outline-none"
+                className="w-full pl-9 pr-16 py-2.5 min-h-[44px] bg-white border-2 border-[#14533D] rounded-xl text-base sm:text-sm font-mono shadow-sm focus:outline-none"
               />
               <button
                 type="submit"
-                className="absolute right-1.5 top-1.5 bottom-1.5 px-3 bg-[#14533D] hover:bg-[#0f402e] text-white rounded-lg text-xs font-semibold transition"
+                className="absolute right-1.5 top-1.5 bottom-1.5 px-3 bg-[#14533D] hover:bg-[#0f402e] text-white rounded-lg text-xs font-semibold transition cursor-pointer touch-manipulation"
               >
                 Scan
               </button>
@@ -1157,10 +1185,10 @@ export default function POSApp() {
               </div>
               <input
                 type="text"
-                placeholder="Search grocery item name or Odia (ଚାଉଳ, ତେଲ, ପିଆଜ)..."
+                placeholder="Search item name or Odia (ଚାଉଳ, ତେଲ, ପିଆଜ)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                className="w-full pl-9 pr-4 py-2.5 min-h-[44px] bg-white border border-gray-300 rounded-xl text-base sm:text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-[#14533D]"
               />
             </div>
           </div>
@@ -1232,7 +1260,7 @@ export default function POSApp() {
         </div>
 
         {/* Right Section: Cart Panel & Billing Ledger */}
-        <div className="w-full lg:w-[420px] bg-white border-l border-gray-200 flex flex-col h-auto lg:h-[calc(100vh-53px)] shadow-lg">
+        <div className={`w-full lg:w-[420px] bg-white lg:border-l border-gray-200 flex-col min-h-[calc(100dvh-130px)] lg:min-h-0 lg:h-[calc(100vh-53px)] shadow-lg ${mobilePane === 'cart' ? 'flex' : 'hidden lg:flex'}`}>
           {/* Cart Header with Customer Details */}
           <div className="p-3 bg-gray-50 border-b space-y-2">
             <div className="flex items-center justify-between">
@@ -1306,9 +1334,9 @@ export default function POSApp() {
                           item.product.is_weight_based ? item.quantity - 0.25 : item.quantity - 1
                         )
                       }
-                      className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs"
+                      className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs touch-manipulation"
                     >
-                      <Minus className="w-3 h-3" />
+                      <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                     </button>
                     <input
                       type="number"
@@ -1320,7 +1348,7 @@ export default function POSApp() {
                           parseFloat(e.target.value) || 0
                         )
                       }
-                      className="w-12 text-center text-xs font-bold border border-gray-200 rounded py-0.5 focus:outline-none"
+                      className="w-12 text-center text-sm sm:text-xs font-bold border border-gray-200 rounded-lg py-1 focus:outline-none"
                     />
                     <button
                       onClick={() =>
@@ -1329,9 +1357,9 @@ export default function POSApp() {
                           item.product.is_weight_based ? item.quantity + 0.25 : item.quantity + 1
                         )
                       }
-                      className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs"
+                      className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center font-bold text-xs touch-manipulation"
                     >
-                      <Plus className="w-3 h-3" />
+                      <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                     </button>
                   </div>
 
@@ -1387,6 +1415,33 @@ export default function POSApp() {
           </div>
         </div>
       </div>
+
+      {/* Mobile Sticky Bottom Checkout Bar */}
+      {mobilePane === 'catalog' && cart.length > 0 && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#14533D] text-white px-3 py-2.5 pb-safe shadow-2xl border-t border-emerald-700 flex items-center justify-between gap-2">
+          <div onClick={() => setMobilePane('cart')} className="cursor-pointer min-w-0">
+            <div className="text-xs text-emerald-200 font-semibold">{cart.length} {cart.length === 1 ? 'item' : 'items'} in bill</div>
+            <div className="text-base font-black leading-tight">₹{roundedGrandTotal}</div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobilePane('cart')}
+              className="px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold touch-manipulation"
+            >
+              View Bill
+            </button>
+            <Button
+              variant="saffron"
+              size="sm"
+              onClick={() => setIsCheckoutModalOpen(true)}
+              className="font-black px-4 py-2 text-xs shadow"
+            >
+              Pay ₹{roundedGrandTotal} →
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* ==========================================
           MODAL 1: Weight-Based Product Selector
@@ -1539,8 +1594,8 @@ export default function POSApp() {
           MODAL 3: Payment & Split Settlement
       ========================================== */}
       {isCheckoutModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <Card className="max-w-lg w-full bg-white p-6 rounded-2xl shadow-2xl">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+          <Card className="max-w-lg w-full bg-white p-4 sm:p-6 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92dvh] overflow-y-auto overscroll-contain pb-safe sm:pb-6">
             <div className="flex justify-between items-center pb-3 border-b">
               <div>
                 <h3 className="text-lg font-bold text-[#252B29]">Take Payment</h3>
@@ -1553,7 +1608,7 @@ export default function POSApp() {
             </div>
 
             {/* Payment Mode Selector Tabs */}
-            <div className="grid grid-cols-4 gap-2 my-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-4">
               {[
                 { id: 'cash', label: 'Cash', icon: Banknote },
                 { id: 'upi', label: 'UPI / QR', icon: QrCode },

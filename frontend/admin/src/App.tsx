@@ -982,9 +982,9 @@ export default function AdminApp() {
         onOpenProfile={() => setShowProfile(true)}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
         {/* Metric KPI Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3 mb-5 sm:mb-6">
           <button
             onClick={() => setStatusFilter('all')}
             className={`p-4 rounded-xl border text-left transition ${
@@ -1047,7 +1047,7 @@ export default function AdminApp() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-gray-200 mb-6 gap-4 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex border-b border-gray-200 mb-5 sm:mb-6 gap-3 sm:gap-4 overflow-x-auto pb-1 scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
           <button
             onClick={() => setActiveTab('stores')}
             className={`pb-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${

@@ -1065,7 +1065,7 @@ export default function StoreApp() {
         onLogout={handleLogout}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
         {/* Verification Status Banner */}
         <div className="mb-6">
           <VerificationBanner
@@ -1097,7 +1097,7 @@ export default function StoreApp() {
         </div>
 
         {/* Dashboard Tabs */}
-        <div className="flex border-b border-gray-200 mb-6 gap-3 overflow-x-auto pb-1">
+        <div className="flex border-b border-gray-200 mb-5 sm:mb-6 gap-3 overflow-x-auto scrollbar-none pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
           <button
             onClick={() => {
               setActiveTab('orders');
@@ -1251,7 +1251,7 @@ export default function StoreApp() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {[
                     { id: 'active', label: 'Needs Action / Active' },
                     { id: 'delivered', label: 'Delivered' },
@@ -1264,7 +1264,7 @@ export default function StoreApp() {
                         setOrderStatusFilter(f.id as any);
                         loadStoreOrders(f.id as any, orderSearch);
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition cursor-pointer touch-manipulation ${
                         orderStatusFilter === f.id
                           ? 'bg-[#14533D] text-white'
                           : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -1275,14 +1275,14 @@ export default function StoreApp() {
                   ))}
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full sm:w-auto">
                   <input
                     type="text"
                     placeholder="Order # or customer phone..."
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && loadStoreOrders(orderStatusFilter, orderSearch)}
-                    className="px-3 py-1.5 border rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-[#14533D]"
+                    className="flex-1 sm:w-56 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 border rounded-lg text-base sm:text-xs focus:outline-none focus:ring-1 focus:ring-[#14533D]"
                   />
                   <Button size="sm" variant="primary" onClick={() => loadStoreOrders(orderStatusFilter, orderSearch)}>
                     Search

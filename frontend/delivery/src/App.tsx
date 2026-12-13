@@ -429,25 +429,25 @@ export default function DeliveryApp() {
       <StatusToast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Clear Forest Green Header */}
-      <header className="sticky top-0 z-30 bg-[#14533D] text-white px-4 py-3 shadow-md">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 bg-[#F4A340] text-[#252B29] rounded-xl flex items-center justify-center text-lg font-black shrink-0">
+      <header className="sticky top-0 z-30 bg-[#14533D] text-white px-3 sm:px-4 py-2.5 sm:py-3 shadow-md">
+        <div className="max-w-lg mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-[#F4A340] text-[#252B29] rounded-xl flex items-center justify-center text-base sm:text-lg font-black shrink-0">
               🛵
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-extrabold leading-tight truncate">{t.appTitle}</h1>
-              <p className="text-[11px] text-emerald-200 truncate">
+              <h1 className="text-xs sm:text-sm font-extrabold leading-tight truncate">{t.appTitle}</h1>
+              <p className="text-[10px] sm:text-[11px] text-emerald-200 truncate">
                 Hi, {user.name.split(' ')[0]} • {rider?.rider_code || 'Rider'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={handleToggleOnline}
               disabled={actionLoading}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer touch-manipulation min-h-[36px] ${
                 isOnline
                   ? 'bg-[#55B86A] text-white shadow-sm'
                   : 'bg-white/15 text-white border border-white/30'
@@ -459,7 +459,7 @@ export default function DeliveryApp() {
 
             <button
               onClick={() => setLanguage(language === 'en' ? 'or' : 'en')}
-              className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer touch-manipulation min-h-[36px]"
             >
               {language === 'en' ? 'ଓଡ଼ିଆ' : 'EN'}
             </button>
@@ -467,7 +467,7 @@ export default function DeliveryApp() {
             <button
               onClick={handleLogout}
               title="Sign Out"
-              className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer touch-manipulation min-h-[36px]"
             >
               Exit
             </button>
@@ -892,8 +892,8 @@ export default function DeliveryApp() {
       </main>
 
       {/* Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-2 z-30 shadow-lg">
-        <div className="max-w-lg mx-auto flex justify-around">
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-2 sm:px-4 pt-1.5 pb-safe z-30 shadow-lg">
+        <div className="max-w-lg mx-auto flex justify-around gap-1">
           {[
             { id: 'orders', icon: '📦', label: t.ordersTab },
             { id: 'earnings', icon: '💵', label: t.earningsTab },
@@ -905,12 +905,12 @@ export default function DeliveryApp() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as ActiveTab)}
-                className={`flex flex-col items-center py-1 px-4 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 min-h-[48px] rounded-xl text-[11px] font-bold transition cursor-pointer touch-manipulation ${
                   active ? 'text-[#14533D] bg-emerald-50' : 'text-gray-500 hover:text-[#252B29]'
                 }`}
               >
                 <span className="text-lg leading-none">{tab.icon}</span>
-                <span className="mt-1">{tab.label}</span>
+                <span className="mt-1 truncate">{tab.label}</span>
               </button>
             );
           })}

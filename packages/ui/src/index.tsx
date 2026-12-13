@@ -30,7 +30,7 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98] cursor-pointer';
+    'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none touch-manipulation active:scale-[0.98] cursor-pointer';
 
   const variants = {
     primary:
@@ -50,10 +50,10 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizes = {
-    sm: 'px-3 py-1.5 text-xs gap-1.5',
-    md: 'px-4 py-2.5 text-sm gap-2',
-    lg: 'px-6 py-3.5 text-base gap-2.5 font-semibold',
-    icon: 'p-2.5 text-sm aspect-square',
+    sm: 'px-3 py-2 sm:py-1.5 text-xs gap-1.5 min-h-[36px] sm:min-h-0',
+    md: 'px-4 py-2.5 text-sm gap-2 min-h-[42px]',
+    lg: 'px-6 py-3.5 text-base gap-2.5 font-semibold min-h-[48px]',
+    icon: 'p-2.5 text-sm aspect-square min-h-[40px] min-w-[40px]',
   };
 
   return (
@@ -91,7 +91,7 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
 }) => {
   return (
     <div
-      className={`bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md transition-shadow duration-200 p-5 ${className}`}
+      className={`bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md transition-shadow duration-200 p-4 sm:p-5 ${className}`}
     >
       {children}
     </div>
@@ -239,7 +239,7 @@ export const Input: React.FC<InputProps> = ({
         )}
         <input
           id={inputId}
-          className={`w-full px-3.5 py-2.5 text-sm bg-white border border-gray-300 rounded-xl shadow-xs placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#14533D] focus:border-transparent transition-all ${
+          className={`w-full px-3.5 py-2.5 min-h-[44px] text-base sm:text-sm bg-white border border-gray-300 rounded-xl shadow-xs placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#14533D] focus:border-transparent transition-all ${
             icon ? 'pl-10' : ''
           } ${error ? 'border-red-500 focus:ring-red-500' : ''} ${className}`}
           aria-invalid={Boolean(error)}
@@ -444,12 +444,12 @@ export const TableRow: React.FC<{ children: React.ReactNode; className?: string;
 export const TableHead: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
-}) => <th className={`px-4 py-3 font-semibold text-gray-700 ${className}`}>{children}</th>;
+}) => <th className={`px-3 py-2.5 sm:px-4 sm:py-3 font-semibold text-gray-700 whitespace-nowrap ${className}`}>{children}</th>;
 
 export const TableCell: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className = '',
-}) => <td className={`px-4 py-3 text-gray-700 align-middle ${className}`}>{children}</td>;
+}) => <td className={`px-3 py-2.5 sm:px-4 sm:py-3 text-gray-700 align-middle ${className}`}>{children}</td>;
 
 // ==========================================
 // KPI STAT CARD
@@ -572,23 +572,23 @@ export const Modal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
-        className={`bg-white rounded-3xl shadow-2xl w-full ${maxWidths[maxWidth]} overflow-hidden animate-in fade-in zoom-in-95 duration-150 border border-gray-100`}
+        className={`bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl w-full ${maxWidths[maxWidth]} max-h-[92dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150 border border-gray-100 pb-safe sm:pb-0`}
         role="dialog"
         aria-modal="true"
       >
-        <div className="flex items-center justify-between px-6 py-4.5 border-b border-gray-100">
-          <h3 className="font-bold text-lg text-[#252B29] tracking-tight">{title}</h3>
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-100 shrink-0">
+          <h3 className="font-bold text-base sm:text-lg text-[#252B29] tracking-tight pr-2 truncate">{title}</h3>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl p-1.5 text-lg font-bold transition cursor-pointer"
+            className="text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl w-9 h-9 flex items-center justify-center text-lg font-bold transition cursor-pointer touch-manipulation shrink-0"
             aria-label="Close modal"
           >
             ✕
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex-1">{children}</div>
       </div>
     </div>
   );
@@ -845,39 +845,43 @@ export const Navbar: React.FC<{
 }> = ({ appName, user, locale = 'en', onLanguageToggle, onLogout, onOpenProfile }) => {
   return (
     <header className="bg-[#14533D] text-white shadow-md sticky top-0 z-40 backdrop-blur-xs bg-opacity-98">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#55B86A] flex items-center justify-center font-black text-xl text-white shadow-xs">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#55B86A] flex items-center justify-center font-black text-lg sm:text-xl text-white shadow-xs shrink-0">
             ଓ
           </div>
-          <div>
-            <span className="font-extrabold text-lg tracking-tight">OdiaMart</span>
-            <span className="ml-2 text-[10px] tracking-wider uppercase px-2 py-0.5 rounded-full bg-[#F4A340] text-[#252B29] font-black">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-extrabold text-base sm:text-lg tracking-tight shrink-0">OdiaMart</span>
+            <span className="text-[9px] sm:text-[10px] tracking-wider uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-[#F4A340] text-[#252B29] font-black truncate max-w-[110px] sm:max-w-none">
               {appName}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex items-center gap-1.5 sm:gap-3 text-sm shrink-0">
           {onLanguageToggle && (
             <button
               onClick={onLanguageToggle}
-              className="px-2.5 py-1 rounded-xl border border-white/25 hover:bg-white/10 text-xs transition font-semibold cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl border border-white/25 hover:bg-white/10 text-xs transition font-semibold cursor-pointer touch-manipulation"
             >
-              🌐 {locale === 'en' ? 'ଓଡ଼ିଆ' : 'English'}
+              🌐 {locale === 'en' ? 'ଓଡ଼ିଆ' : 'EN'}
             </button>
           )}
 
           {user && (
-            <div className="flex items-center gap-3 border-l border-white/20 pl-3">
-              <div className="text-right cursor-pointer" onClick={onOpenProfile}>
-                <div className="font-semibold text-xs leading-none hover:underline">{user.name}</div>
-                <div className="text-[10px] text-emerald-200 capitalize mt-0.5">{user.role.replace(/_/g, ' ')}</div>
+            <div className="flex items-center gap-2 sm:gap-3 sm:border-l sm:border-white/20 sm:pl-3">
+              <div className="text-right cursor-pointer min-w-0" onClick={onOpenProfile}>
+                <div className="font-semibold text-xs leading-none hover:underline truncate max-w-[80px] sm:max-w-none">
+                  {user.name}
+                </div>
+                <div className="hidden sm:block text-[10px] text-emerald-200 capitalize mt-0.5">
+                  {user.role.replace(/_/g, ' ')}
+                </div>
               </div>
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className="text-xs bg-red-600/90 hover:bg-red-600 px-2.5 py-1 rounded-xl transition font-medium cursor-pointer"
+                  className="text-xs bg-red-600/90 hover:bg-red-600 px-2.5 py-1.5 rounded-xl transition font-medium cursor-pointer touch-manipulation"
                 >
                   Logout
                 </button>
@@ -1015,7 +1019,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </div>
 
       {/* Content */}
-      <div className="p-3.5 flex flex-col flex-1 justify-between">
+      <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 justify-between">
         <div>
           {/* Brand & Category */}
           <div className="flex items-center justify-between text-[11px] text-gray-500 mb-1">
@@ -1067,12 +1071,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Pricing & Action */}
-        <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between">
+        <div className="mt-3 pt-2.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-extrabold text-[#14533D]">₹{numSelling.toFixed(2)}</span>
+              <span className="text-sm sm:text-base font-extrabold text-[#14533D]">₹{numSelling.toFixed(2)}</span>
               {numMrp > numSelling && (
-                <span className="text-xs text-gray-400 line-through">₹{numMrp.toFixed(2)}</span>
+                <span className="text-[11px] sm:text-xs text-gray-400 line-through">₹{numMrp.toFixed(2)}</span>
               )}
             </div>
           </div>
@@ -1088,20 +1092,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               Edit Price
             </Button>
           ) : quantityInCart > 0 ? (
-            <div className="flex items-center gap-1.5 bg-[#14533D] text-white rounded-xl px-1.5 py-1 shadow-sm">
+            <div className="flex items-center gap-1 bg-[#14533D] text-white rounded-xl px-1 py-1 shadow-sm">
               <button
                 type="button"
                 onClick={onDecrement}
-                className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer"
+                className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer touch-manipulation"
                 aria-label="Decrease quantity"
               >
                 -
               </button>
-              <span className="text-xs font-bold px-1 min-w-[16px] text-center">{quantityInCart}</span>
+              <span className="text-xs font-bold px-1 min-w-[18px] text-center">{quantityInCart}</span>
               <button
                 type="button"
                 onClick={onIncrement}
-                className="w-6 h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer"
+                className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center rounded-lg hover:bg-white/20 active:scale-90 font-bold transition cursor-pointer touch-manipulation"
                 aria-label="Increase quantity"
               >
                 +
@@ -1114,7 +1118,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               size="sm"
               disabled={isOutOfStock}
               onClick={onAddToCart}
-              className="text-xs px-3.5 py-1.5 font-bold shadow-xs hover:shadow"
+              className="text-xs px-3 py-1.5 font-bold shadow-xs hover:shadow"
             >
               + {actionLabel}
             </Button>
